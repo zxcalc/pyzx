@@ -45,6 +45,7 @@ __all__ = [
 
 
 from collections import Counter
+from collections.abc import Callable
 
 from ..graph.base import ET, VT, BaseGraph
 from ..utils import (EdgeType, VertexType, is_subgraph_graph_like,
@@ -197,9 +198,13 @@ def check_pivot_gadget(
 
 ## Pivot Boundary
 
-def pivot_boundary_for_simp(g: BaseGraph[VT, ET]) -> bool:
-    """Runs :func:`match_pivot_boundary`, and if any matches are found runs :func:`pivot_NOT_REWORKED`"""
-    matches = match_pivot_boundary(g)
+def pivot_boundary_for_simp(g: BaseGraph[VT, ET], matchf: Callable[[VT], bool] | None = None) -> bool:
+    """Runs :func:`match_pivot_boundary`, and if any matches are found runs :func:`pivot_NOT_REWORKED`.
+    If ``matchf`` is given, only vertices for which it returns True are considered."""
+    if matchf is not None:
+        matches = match_pivot_boundary(g, [v for v in g.vertices() if matchf(v)])
+    else:
+        matches = match_pivot_boundary(g)
     if len(matches) <= 0: return False
     return pivot_NOT_REWORKED(g, matches)
 
@@ -212,9 +217,10 @@ def pivot_boundary_for_apply(g: BaseGraph[VT, ET], vertices: list[VT]) -> bool:
 
 ## Pivot Gadget
 
-def pivot_gadget_for_simp(g: BaseGraph[VT, ET]) -> bool:
-    """Runs :func:`match_pivot_gadget`, and if any matches are found runs :func:`pivot_NOT_REWORKED`"""
-    matches = match_pivot_gadget(g)
+def pivot_gadget_for_simp(g: BaseGraph[VT, ET], matchf: Callable[[ET], bool] | None = None) -> bool:
+    """Runs :func:`match_pivot_gadget`, and if any matches are found runs :func:`pivot_NOT_REWORKED`.
+    If ``matchf`` is given, only edges for which it returns True are considered."""
+    matches = match_pivot_gadget(g, matchf=matchf)
     if len(matches) <= 0: return False
     return pivot_NOT_REWORKED(g, matches)
 
@@ -351,13 +357,15 @@ def match_pivot_boundary(
 def match_pivot_gadget(
     g: BaseGraph[VT, ET],
     vertices: list[VT] | None = None,
-    num: int = -1
+    num: int = -1,
+    matchf: Callable[[ET], bool] | None = None
 ) -> list[MatchPivotType[VT]]:
     """Like :func:`check_pivot`, but except for pairings of
     Pauli vertices, it looks for a pair of an interior Pauli vertex and an
-    interior non-Clifford vertex in order to gadgetize the non-Clifford vertex."""
+    interior non-Clifford vertex in order to gadgetize the non-Clifford vertex.
+    If ``matchf`` is given, only edges for which it returns True are considered."""
     if vertices is not None: candidates_set = Counter([g.edge(vertices[0], vertices[1])])
-
+    elif matchf is not None: candidates_set = Counter([e for e in g.edge_set() if matchf(e)])
     else: candidates_set = Counter(g.edge_set())
     candidates = list(candidates_set.elements())
     types = g.types()

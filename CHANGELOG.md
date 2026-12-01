@@ -9,7 +9,7 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 ## [Unreleased]
 
 ### Fixed
-- `full_reduce`, `clifford_simp` and `reduce_scalar` use their `quiet` and `stats` arguments again (#588). They had been ignored since the rewrites became `Rewrite` objects, so `Stats` stayed empty. The `simp` method of the `RewriteSimp*` classes (and calling the rewrite) now accepts the same two arguments. `Stats` and `quiet=False` name each rewrite after its variable in `pyzx.simplify`, so spider fusion is reported as `fuse_simp` and `remove_self_loop_simp` instead of 0.9.0's `spider_simp`. (by @KainanP)
+- `full_reduce`, `clifford_simp` and `reduce_scalar` use their `matchf`, `quiet` and `stats` arguments again (#588). They had been ignored since the rewrites became `Rewrite` objects, so `matchf=lambda _: False` still reduced the whole graph and `Stats` stayed empty. The `simp` method of the `RewriteSimp*` classes (and calling the rewrite) now accepts the same three arguments; `matchf` filters vertices, or edges for rules on two neighbouring vertices. `Stats` and `quiet=False` now report spider fusion as `fuse_simp` and `remove_self_loop_simp` instead of 0.9.0's `spider_simp`. With a `matchf`, `full_reduce` and `clifford_simp` only run the batch rules `pivot_boundary_simp`, `pivot_gadget_simp`, `gadget_simp` and `supplementarity_simp` where the diagram is graph-like, since a `matchf` that blocks spider fusions can leave simple edges behind. (by @KainanP)
 
 ## [0.10.9] - 2026-12-02
 
