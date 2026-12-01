@@ -8,6 +8,9 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 
 ## [Unreleased]
 
+### Added
+- Clifford tableaux and Aaronson-Gottesman circuit synthesis, including isometry initialisations. (by @pmitos)
+
 ## [0.10.9] - 2026-12-02
 
 ### Fixed
