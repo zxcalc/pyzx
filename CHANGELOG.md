@@ -8,6 +8,9 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 
 ## [Unreleased]
 
+### Fixed
+- `full_reduce`, `clifford_simp` and `reduce_scalar` use their `quiet` and `stats` arguments again (#588). They had been ignored since the rewrites became `Rewrite` objects, so `Stats` stayed empty. The `simp` method of the `RewriteSimp*` classes (and calling the rewrite) now accepts the same two arguments. `Stats` and `quiet=False` name each rewrite after its variable in `pyzx.simplify`, so spider fusion is reported as `fuse_simp` and `remove_self_loop_simp` instead of 0.9.0's `spider_simp`. (by @KainanP)
+
 ## [0.10.9] - 2026-12-02
 
 ### Fixed

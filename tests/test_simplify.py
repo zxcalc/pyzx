@@ -33,7 +33,7 @@ from pyzx.symbolic import Poly, Term, Var
 from fractions import Fraction
 from pyzx.generate import cliffordT
 from pyzx.simplify import *
-from pyzx.simplify import supplementarity_simp, to_clifford_normal_form_graph, copy_simp
+from pyzx.simplify import supplementarity_simp, to_clifford_normal_form_graph, copy_simp, Stats
 from pyzx import compare_tensors
 from pyzx.extract import extract_circuit
 from pyzx.generate import cliffordT
@@ -489,6 +489,31 @@ class TestSimplify(unittest.TestCase):
 
         self.assertTrue(g.num_vertices() == 0)
         self.assertTrue(g1.num_vertices() == 0)
+
+    def test_quiet_and_stats(self):
+        """Regression test for issue #588: ``quiet`` and ``stats`` must reach the rewrites."""
+        import contextlib
+        import io
+        random.seed(SEED)
+        g = cliffordT(3, 40, p_t=0.2)
+        scalar = g.copy()
+        scalar.apply_state('0' * scalar.num_inputs())
+        scalar.apply_effect('0' * scalar.num_outputs())
+        to_graph_like(scalar)
+        for strategy, graph in ((full_reduce, g), (clifford_simp, g), (reduce_scalar, scalar)):
+            with self.subTest(strategy=strategy.__name__):
+                stats = Stats()
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    strategy(graph.copy(), quiet=False, stats=stats)
+                self.assertGreater(sum(stats.num_rewrites.values()), 0)
+                self.assertIn('id_simp', stats.num_rewrites)
+                self.assertIn('iterations', out.getvalue())
+
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    strategy(graph.copy())
+                self.assertEqual(out.getvalue(), '')
 
     def test_float_phase_rejected_under_strict(self):
         """Regression test for issue #457.

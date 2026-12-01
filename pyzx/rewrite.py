@@ -29,15 +29,32 @@ because their behaviour is too complex to fit into these other cases.
 """
 
 from collections.abc import Callable
-from typing import Generic
+from typing import TYPE_CHECKING, Generic
 
 from .graph.base import ET, VT, BaseGraph
 
+if TYPE_CHECKING:
+    from .simplify import Stats
+
 
 class Rewrite(Generic[VT, ET]):
+    name: str = ''
+    """Name printed when ``quiet=False`` and used as the key in :class:`.simplify.Stats`."""
 
     def __init__(self) -> None:
         pass
+
+    def _report(self, n: int, rounds: int, quiet: bool, stats: 'Stats | None') -> None:
+        """Records that round number ``rounds`` of ``simp`` applied ``n`` rewrites."""
+        name = self.name or type(self).__name__
+        if not quiet:
+            if rounds == 1: print("{}: ".format(name), end='')
+            print(n, end='. ')
+        if stats is not None: stats.count_rewrites(name, n)
+
+    @staticmethod
+    def _report_end(rounds: int, quiet: bool) -> None:
+        if not quiet and rounds > 0: print(' {!s} iterations'.format(rounds))
 
     def simp(self, graph: BaseGraph[VT, ET]) -> bool:
         raise Exception("This rewrite rule cannot terminate when run automatically. Try using apply() instead to manually target vertices.")
@@ -120,12 +137,14 @@ class RewriteSimpSingleVertex(RewriteSingleVertex[VT, ET]):
                 all_matches.add(v)
         return all_matches
 
-    def simp(self, graph: BaseGraph[VT, ET]) -> bool:
+    def simp(self, graph: BaseGraph[VT, ET], quiet: bool = True, stats: 'Stats | None' = None) -> bool:
+        """Applies the rewrite until no more matches are found."""
         if self.simp_match is not None:
             match = self.simp_match
         else:
             match = self.is_match
         applied: bool = False
+        rounds = 0
         while True:
             j = 0
             all_matches = self.find_all_matches(graph)
@@ -137,7 +156,13 @@ class RewriteSimpSingleVertex(RewriteSingleVertex[VT, ET]):
                     if self.rmv_isolated:
                         graph.remove_isolated_vertices()
             if j == 0: break
+            rounds += 1
+            self._report(j, rounds, quiet, stats)
+        self._report_end(rounds, quiet)
         return applied
+
+    def __call__(self, graph: BaseGraph[VT, ET], quiet: bool = True, stats: 'Stats | None' = None) -> bool:
+        return self.simp(graph, quiet, stats)
 
 class RewriteDoubleVertex(Rewrite[VT, ET]):
     """
@@ -230,12 +255,16 @@ class RewriteSimpDoubleVertex(RewriteDoubleVertex[VT, ET]):
                     all_matches.add(pair)
         return all_matches
 
-    def simp(self, graph: BaseGraph[VT, ET]) -> bool:
+    def simp(self, graph: BaseGraph[VT, ET], quiet: bool = True, stats: 'Stats | None' = None) -> bool:
+        """Applies the rewrite until no more matches are found."""
         applied: bool = False
         if self.simp_override is not None:
             applied = self.simp_override(graph)
             if applied and self.rmv_isolated:
                 graph.remove_isolated_vertices()
+            if applied:
+                self._report(1, 1, quiet, stats)
+                self._report_end(1, quiet)
             return applied
 
         if self.simp_match is not None:
@@ -243,6 +272,7 @@ class RewriteSimpDoubleVertex(RewriteDoubleVertex[VT, ET]):
         else:
             match = self.is_match
 
+        rounds = 0
         while True:
             j = 0
             all_matches = self.find_all_matches(graph)
@@ -256,7 +286,13 @@ class RewriteSimpDoubleVertex(RewriteDoubleVertex[VT, ET]):
                         graph.remove_isolated_vertices()
             if j == 0:
                 break
+            rounds += 1
+            self._report(j, rounds, quiet, stats)
+        self._report_end(rounds, quiet)
         return applied
+
+    def __call__(self, graph: BaseGraph[VT, ET], quiet: bool = True, stats: 'Stats | None' = None) -> bool:
+        return self.simp(graph, quiet, stats)
 
 class RewriteSimpGraph(Rewrite[VT, ET]):
     """Applies the rewrite rule on the entire graph, running manually on specific vertices will result in undefined behavior
@@ -282,5 +318,13 @@ class RewriteSimpGraph(Rewrite[VT, ET]):
     def apply(self, graph: BaseGraph[VT, ET], vertices: list[VT]) -> bool:
         return self.applier(graph, vertices)
 
-    def simp(self, graph: BaseGraph[VT, ET]) -> bool:
-        return  self.simp_applier(graph)
+    def simp(self, graph: BaseGraph[VT, ET], quiet: bool = True, stats: 'Stats | None' = None) -> bool:
+        """Applies the rewrite to the entire graph."""
+        applied = self.simp_applier(graph)
+        if applied:
+            self._report(1, 1, quiet, stats)
+            self._report_end(1, quiet)
+        return applied
+
+    def __call__(self, graph: BaseGraph[VT, ET], quiet: bool = True, stats: 'Stats | None' = None) -> bool:
+        return self.simp(graph, quiet, stats)
