@@ -2118,6 +2118,57 @@ class TestQASM(unittest.TestCase):
         with self.assertRaises(NotImplementedError):
             graph_to_circuit(g)
 
+    def test_conditional_non_integer_phase_with_zero_bits(self):
+        """Conditional non-integer gates with 0-bits in condition must apply Identity when false."""
+        from pyzx.circuit.gates import ConditionalGate, S, T, SX, ZPhase, XPhase
+        from pyzx.symbolic import new_var
+        inner_gates = [
+            S(0),
+            S(0, adjoint=True),
+            T(0),
+            T(0, adjoint=True),
+            SX(0),
+            SX(0, adjoint=True),
+            ZPhase(0, Fraction(1, 3)),
+            XPhase(0, Fraction(1, 5)),
+        ]
+        # Test 1-bit negated (c==0) and 2-bit conditions containing 0-bits (0, 1, 2).
+        for reg_size, cond_vals in [(1, [0, 1]), (2, [0, 1, 2, 3])]:
+            for cond_val in cond_vals:
+                for inner in inner_gates:
+                    with self.subTest(reg_size=reg_size, cond_val=cond_val, inner=str(inner)):
+                        c = Circuit(1)
+                        c.gates = [ConditionalGate("c", cond_val, inner, reg_size)]
+                        g = c.to_graph()
+                        decoded = self._decode_single_conditional_phase(g)
+                        self.assertEqual(decoded, c.gates[0])
+
+                        expected_active = Circuit(1)
+                        expected_active.add_gate(inner)
+                        expected_idle = Circuit(1)
+                        for val in range(1 << reg_size):
+                            subs = {f"c[{i}]": (val >> i) & 1 for i in range(reg_size)}
+                            gc = g.substitute_variables(subs)
+                            ref = expected_active if val == cond_val else expected_idle
+                            self.assertTrue(
+                                compare_tensors(gc.to_tensor(), ref.to_tensor(), preserve_scalar=True),
+                                f"Mismatch at val={val} for {c.gates[0]} (register_size={reg_size})",
+                            )
+
+        # Also verify continuous symbolic inner phase with a 0-bit condition.
+        theta = new_var("theta", is_bool=False)
+        c_sym = Circuit(1)
+        c_sym.gates = [ConditionalGate("c", 1, ZPhase(0, theta), 2)]
+        g_sym = c_sym.to_graph()
+        for val in range(4):
+            subs = {f"c[{i}]": (val >> i) & 1 for i in range(2)}
+            gc = g_sym.substitute_variables(subs)
+            phases = [gc.phase(v) for v in gc.vertices() if gc.phase(v) != 0]
+            if val == 1:
+                self.assertEqual(phases, [theta])
+            else:
+                self.assertEqual(phases, [])
+
     def test_classical_bits_in_c_mapper(self):
         """Classical bit labels should be in c_mapper, not q_mapper."""
         from pyzx.circuit.graphparser import circuit_to_graph

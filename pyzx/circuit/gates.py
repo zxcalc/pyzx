@@ -1703,14 +1703,17 @@ class ConditionalGate(Gate):
         return "if({}=={}) {}".format(
             self.condition_register, self.condition_value, inner_qasm)
 
-    def _build_condition_poly(self, g: BaseGraph[VT, ET]) -> Poly:
-        """Build a boolean polynomial representing the register condition.
+    def _build_condition_poly(self, g: BaseGraph[VT, ET],
+                              phase: FractionLike = 1) -> Poly:
+        """Build a boolean polynomial for the register condition, scaled by ``phase``.
 
-        For ``if (reg == val)`` with an *n*-bit register, the condition is
-        the product over all bits *i* of either ``bit_var_i`` (when bit *i*
-        of *val* is 1) or ``(1 - bit_var_i)`` (when bit *i* is 0).
+        For ``if (reg == val)`` with an *n*-bit register, the phase
+        polynomial is ``phase`` times the product over all bits *i* of either
+        ``bit_var_i`` (when bit *i* of *val* is 1) or ``(1 - bit_var_i)``
+        (when bit *i* is 0). Scaling before expanding avoids premature modulo-2
+        reduction of ``1 - bit_var_i`` on non-integer phases.
         """
-        result: Poly = new_const(1)
+        result: Poly = new_const(1) * phase
         for i in range(self.register_size):
             bit_var = new_var(
                 "{}[{}]".format(self.condition_register, i),
@@ -1718,23 +1721,17 @@ class ConditionalGate(Gate):
             if (self.condition_value >> i) & 1:
                 result = result * bit_var
             else:
-                result = result * (new_const(1) - bit_var)
+                result = result - result * bit_var
         return result
 
     def to_graph(self, g: BaseGraph[VT, ET], q_mapper: TargetMapper[VT],
                  c_mapper: TargetMapper[VT]) -> None:
         inner = self.inner_gate
-        # Single-qubit Z or X rotations: multiply phase by condition polynomial.
-        if isinstance(inner, ZPhase):
-            cond = self._build_condition_poly(g)
-            phase = cond * inner.phase
-            self.graph_add_node(g, q_mapper, VertexType.Z, inner.target,
-                                q_mapper.next_row(inner.target), phase)
-            q_mapper.advance_next_row(inner.target)
-        elif isinstance(inner, XPhase):
-            cond = self._build_condition_poly(g)
-            phase = cond * inner.phase
-            self.graph_add_node(g, q_mapper, VertexType.X, inner.target,
+        # Single-qubit Z or X rotations: scale phase by the condition polynomial.
+        if isinstance(inner, (ZPhase, XPhase)):
+            vtype = VertexType.Z if isinstance(inner, ZPhase) else VertexType.X
+            phase = self._build_condition_poly(g, inner.phase)
+            self.graph_add_node(g, q_mapper, vtype, inner.target,
                                 q_mapper.next_row(inner.target), phase)
             q_mapper.advance_next_row(inner.target)
         else:
