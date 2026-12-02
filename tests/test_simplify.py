@@ -33,7 +33,7 @@ from pyzx.symbolic import Poly, Term, Var
 from fractions import Fraction
 from pyzx.generate import cliffordT
 from pyzx.simplify import *
-from pyzx.simplify import supplementarity_simp, to_clifford_normal_form_graph, copy_simp
+from pyzx.simplify import supplementarity_simp, to_clifford_normal_form_graph, copy_simp, Stats
 from pyzx import compare_tensors
 from pyzx.extract import extract_circuit
 from pyzx.generate import cliffordT
@@ -489,6 +489,55 @@ class TestSimplify(unittest.TestCase):
 
         self.assertTrue(g.num_vertices() == 0)
         self.assertTrue(g1.num_vertices() == 0)
+
+    def test_matchf_restricts_strategies(self):
+        """Regression test for issue #588: ``matchf`` must reach the rewrites."""
+        random.seed(SEED)
+        g = cliffordT(3, 40, p_t=0.2)
+        for strategy in (full_reduce, clifford_simp):
+            with self.subTest(strategy=strategy.__name__):
+                h = g.copy()
+                strategy(h, matchf=lambda _: False)
+                self.assertEqual((h.num_vertices(), h.num_edges()), (g.num_vertices(), g.num_edges()))
+
+                h_all = g.copy()
+                h_default = g.copy()
+                strategy(h_all, matchf=lambda _: True)
+                strategy(h_default)
+                self.assertEqual(h_all.num_vertices(), h_default.num_vertices())
+                self.assertTrue(compare_tensors(g, h_all))
+
+        # Rewrites that never touch the protected vertices must still preserve semantics.
+        protected = set(list(g.vertices())[len(g.inputs()):][:10])
+        h = g.copy()
+        full_reduce(h, matchf=lambda x: not (set(x) if isinstance(x, tuple) else {x}) & protected)
+        self.assertTrue(protected <= set(h.vertices()))
+        self.assertTrue(compare_tensors(g, h))
+
+    def test_quiet_and_stats(self):
+        """Regression test for issue #588: ``quiet`` and ``stats`` must reach the rewrites."""
+        import contextlib
+        import io
+        random.seed(SEED)
+        g = cliffordT(3, 40, p_t=0.2)
+        scalar = g.copy()
+        scalar.apply_state('0' * scalar.num_inputs())
+        scalar.apply_effect('0' * scalar.num_outputs())
+        to_graph_like(scalar)
+        for strategy, graph in ((full_reduce, g), (clifford_simp, g), (reduce_scalar, scalar)):
+            with self.subTest(strategy=strategy.__name__):
+                stats = Stats()
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    strategy(graph.copy(), quiet=False, stats=stats)
+                self.assertGreater(sum(stats.num_rewrites.values()), 0)
+                self.assertIn('id_simp', stats.num_rewrites)
+                self.assertIn('iterations', out.getvalue())
+
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    strategy(graph.copy())
+                self.assertEqual(out.getvalue(), '')
 
     def test_float_phase_rejected_under_strict(self):
         """Regression test for issue #457.

@@ -29,15 +29,36 @@ because their behaviour is too complex to fit into these other cases.
 """
 
 from collections.abc import Callable
-from typing import Generic
+from typing import TYPE_CHECKING, Any, Generic
 
 from .graph.base import ET, VT, BaseGraph
 
+if TYPE_CHECKING:
+    from .simplify import Stats
+
+MatchF = Callable[[Any], bool]
+"""Optional filter accepted by ``simp``: only vertices (or, for rules on two neighbouring vertices,
+edges) for which it returns True are considered for matches."""
+
 
 class Rewrite(Generic[VT, ET]):
+    name: str = ''
+    """Name printed when ``quiet=False`` and used as the key in :class:`.simplify.Stats`."""
 
     def __init__(self) -> None:
         pass
+
+    def _report(self, n: int, rounds: int, quiet: bool, stats: 'Stats | None') -> None:
+        """Records that round number ``rounds`` of ``simp`` applied ``n`` rewrites."""
+        name = self.name or type(self).__name__
+        if not quiet:
+            if rounds == 1: print("{}: ".format(name), end='')
+            print(n, end='. ')
+        if stats is not None: stats.count_rewrites(name, n)
+
+    @staticmethod
+    def _report_end(rounds: int, quiet: bool) -> None:
+        if not quiet and rounds > 0: print(' {!s} iterations'.format(rounds))
 
     def simp(self, graph: BaseGraph[VT, ET]) -> bool:
         raise Exception("This rewrite rule cannot terminate when run automatically. Try using apply() instead to manually target vertices.")
@@ -108,7 +129,7 @@ class RewriteSimpSingleVertex(RewriteSingleVertex[VT, ET]):
         super().__init__(is_match, applier, rmv_isolated)
         self.simp_match = simp_match
 
-    def find_all_matches(self, graph: BaseGraph[VT, ET]) -> set[VT]:
+    def find_all_matches(self, graph: BaseGraph[VT, ET], matchf: MatchF | None = None) -> set[VT]:
         all_matches: set[VT] = set()
         if self.simp_match is not None:
             match = self.simp_match
@@ -116,19 +137,22 @@ class RewriteSimpSingleVertex(RewriteSingleVertex[VT, ET]):
             match = self.is_match
 
         for v in graph.vertices():  # Make a subset of vertices
-            if match(graph, v):
+            if (matchf is None or matchf(v)) and match(graph, v):
                 all_matches.add(v)
         return all_matches
 
-    def simp(self, graph: BaseGraph[VT, ET]) -> bool:
+    def simp(self, graph: BaseGraph[VT, ET], matchf: MatchF | None = None, quiet: bool = True, stats: 'Stats | None' = None) -> bool:
+        """Applies the rewrite until no more matches are found.
+        If ``matchf`` is given, only vertices ``v`` for which ``matchf(v)`` is True are considered."""
         if self.simp_match is not None:
             match = self.simp_match
         else:
             match = self.is_match
         applied: bool = False
+        rounds = 0
         while True:
             j = 0
-            all_matches = self.find_all_matches(graph)
+            all_matches = self.find_all_matches(graph, matchf)
             for m in all_matches:
                 if match(graph, m):
                     j += 1
@@ -137,7 +161,13 @@ class RewriteSimpSingleVertex(RewriteSingleVertex[VT, ET]):
                     if self.rmv_isolated:
                         graph.remove_isolated_vertices()
             if j == 0: break
+            rounds += 1
+            self._report(j, rounds, quiet, stats)
+        self._report_end(rounds, quiet)
         return applied
+
+    def __call__(self, graph: BaseGraph[VT, ET], matchf: MatchF | None = None, quiet: bool = True, stats: 'Stats | None' = None) -> bool:
+        return self.simp(graph, matchf, quiet, stats)
 
 class RewriteDoubleVertex(Rewrite[VT, ET]):
     """
@@ -192,13 +222,14 @@ class RewriteSimpDoubleVertex(RewriteDoubleVertex[VT, ET]):
         If False (the default), `(v1, v2)` and `(v2, v1)` are deduplicated by sorting
         before being added to the match set. If True, both orderings are kept as
         distinct matches; use this when the rule is asymmetric in its arguments.
-    simp_override : Callable[[BaseGraph[VT, ET]], bool] | None
+    simp_override : Callable[[BaseGraph[VT, ET], MatchF | None], bool] | None
         optional whole-graph routine to run instead of the default per-pair simp loop.
+        It receives the ``matchf`` given to ``simp`` (or None).
         Use this when the rule needs to batch-match before any apply (e.g., rules
         that introduce new vertices which would otherwise interact with later matches).
     """
     simp_match: Callable[[BaseGraph[VT, ET], VT, VT], bool] | None
-    simp_override: Callable[[BaseGraph[VT, ET]], bool] | None
+    simp_override: Callable[[BaseGraph[VT, ET], MatchF | None], bool] | None
     is_ordered: bool
 
     def __init__(
@@ -208,14 +239,14 @@ class RewriteSimpDoubleVertex(RewriteDoubleVertex[VT, ET]):
         simp_match: Callable[[BaseGraph[VT, ET], VT, VT], bool] | None = None,
         is_ordered: bool = False,
         rmv_isolated: bool = False,
-        simp_override: Callable[[BaseGraph[VT, ET]], bool] | None = None
+        simp_override: Callable[[BaseGraph[VT, ET], MatchF | None], bool] | None = None
     ) -> None:
         super().__init__(is_match, applier, rmv_isolated)
         self.simp_match = simp_match
         self.is_ordered = is_ordered
         self.simp_override = simp_override
 
-    def find_all_matches(self, graph: BaseGraph[VT, ET]) -> set[tuple[VT, VT]]:
+    def find_all_matches(self, graph: BaseGraph[VT, ET], matchf: MatchF | None = None) -> set[tuple[VT, VT]]:
         all_matches: set[tuple[VT, VT]] = set()
         if self.simp_match is not None:
             match = self.simp_match
@@ -225,17 +256,24 @@ class RewriteSimpDoubleVertex(RewriteDoubleVertex[VT, ET]):
         for v1 in graph.vertices():
             for v2 in graph.neighbors(v1):
                 if v1 == v2: continue
+                if matchf is not None and not matchf(graph.edge(v1, v2)): continue
                 if match(graph, v1, v2):
                     pair = (v1, v2) if (self.is_ordered or v1 <= v2) else (v2, v1)
                     all_matches.add(pair)
         return all_matches
 
-    def simp(self, graph: BaseGraph[VT, ET]) -> bool:
+    def simp(self, graph: BaseGraph[VT, ET], matchf: MatchF | None = None, quiet: bool = True, stats: 'Stats | None' = None) -> bool:
+        """Applies the rewrite until no more matches are found.
+        If ``matchf`` is given, only edges ``e`` for which ``matchf(e)`` is True are considered
+        (``simp_override`` gets ``matchf`` and applies its own filter)."""
         applied: bool = False
         if self.simp_override is not None:
-            applied = self.simp_override(graph)
+            applied = self.simp_override(graph, matchf)
             if applied and self.rmv_isolated:
                 graph.remove_isolated_vertices()
+            if applied:
+                self._report(1, 1, quiet, stats)
+                self._report_end(1, quiet)
             return applied
 
         if self.simp_match is not None:
@@ -243,9 +281,10 @@ class RewriteSimpDoubleVertex(RewriteDoubleVertex[VT, ET]):
         else:
             match = self.is_match
 
+        rounds = 0
         while True:
             j = 0
-            all_matches = self.find_all_matches(graph)
+            all_matches = self.find_all_matches(graph, matchf)
 
             for m in all_matches:
                 if match(graph, m[0], m[1]):
@@ -256,7 +295,13 @@ class RewriteSimpDoubleVertex(RewriteDoubleVertex[VT, ET]):
                         graph.remove_isolated_vertices()
             if j == 0:
                 break
+            rounds += 1
+            self._report(j, rounds, quiet, stats)
+        self._report_end(rounds, quiet)
         return applied
+
+    def __call__(self, graph: BaseGraph[VT, ET], matchf: MatchF | None = None, quiet: bool = True, stats: 'Stats | None' = None) -> bool:
+        return self.simp(graph, matchf, quiet, stats)
 
 class RewriteSimpGraph(Rewrite[VT, ET]):
     """Applies the rewrite rule on the entire graph, running manually on specific vertices will result in undefined behavior
@@ -282,5 +327,17 @@ class RewriteSimpGraph(Rewrite[VT, ET]):
     def apply(self, graph: BaseGraph[VT, ET], vertices: list[VT]) -> bool:
         return self.applier(graph, vertices)
 
-    def simp(self, graph: BaseGraph[VT, ET]) -> bool:
-        return  self.simp_applier(graph)
+    def simp(self, graph: BaseGraph[VT, ET], matchf: MatchF | None = None, quiet: bool = True, stats: 'Stats | None' = None) -> bool:
+        """Applies the rewrite to the entire graph.
+        If ``matchf`` is given, only the vertices ``v`` for which ``matchf(v)`` is True are passed to ``applier`` as candidates."""
+        if matchf is None:
+            applied = self.simp_applier(graph)
+        else:
+            applied = self.applier(graph, [v for v in graph.vertices() if matchf(v)])
+        if applied:
+            self._report(1, 1, quiet, stats)
+            self._report_end(1, quiet)
+        return applied
+
+    def __call__(self, graph: BaseGraph[VT, ET], matchf: MatchF | None = None, quiet: bool = True, stats: 'Stats | None' = None) -> bool:
+        return self.simp(graph, matchf, quiet, stats)

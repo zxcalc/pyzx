@@ -98,10 +98,10 @@ fuse_simp: RewriteSimpDoubleVertex = RewriteSimpDoubleVertex(check_fuse, unsafe_
 remove_self_loop_simp: RewriteSimpSingleVertex = RewriteSimpSingleVertex(check_self_loop, unsafe_remove_self_loop)
 """Removes all self loops on a vertex. Can be run automatically."""
 
-def spider_simp(g: BaseGraph[VT, ET]) -> bool:
+def spider_simp(g: BaseGraph[VT, ET], matchf: Callable[[VT | ET], bool] | None = None, quiet: bool = True, stats: Stats | None = None) -> bool:
     """Performs spider fusion and then removes any self loops"""
-    i = fuse_simp(g)
-    j = remove_self_loop_simp(g)
+    i = fuse_simp(g, matchf=matchf, quiet=quiet, stats=stats)
+    j = remove_self_loop_simp(g, matchf=matchf, quiet=quiet, stats=stats)
     return i or j
 
 
@@ -148,6 +148,11 @@ zw_bialgebra_op_simp: RewriteSimpGraph = RewriteSimpGraph(apply_bialgebra_zw_rev
 """Applies the ZW Bialgebra rule to a given ZW-complete bipartite pattern. Can be run automatically on the entire graph."""
 zw_bialgebra_op_simp.is_match = is_bialgebra_zw_reverse_match # type: ignore
 
+# Name each rewrite after its variable, for the output of ``quiet=False`` and the keys of :class:`Stats`.
+for _name, _rewrite in list(globals().items()):
+    if isinstance(_rewrite, Rewrite):
+        _rewrite.name = _name
+
 def phase_free_simp(g: BaseGraph[VT, ET]) -> bool:
     '''Performs the following set of simplifications on the graph:
     spider -> bialg'''
@@ -169,28 +174,54 @@ def basic_simp(g: BaseGraph[VT, ET]) -> bool:
         i += 1
     return i != 0
 
-def interior_clifford_simp(g: BaseGraph[VT, ET]) -> bool:
+def interior_clifford_simp(g: BaseGraph[VT, ET], matchf: Callable[[VT | ET], bool] | None = None, quiet: bool = True, stats: Stats | None = None) -> bool:
     """Keeps doing the simplifications ``id_simp``, ``spider_simp``,
     ``pivot_simp`` and ``lcomp_simp`` until none of them can be applied anymore."""
-    spider_simp(g)
+    spider_simp(g, matchf=matchf, quiet=quiet, stats=stats)
     to_gh(g)
     i = 0
     while True:
-        i1 = id_simp(g)
-        i2 = spider_simp(g)
-        i3 = pivot_simp(g)
-        i4 = lcomp_simp(g)
+        i1 = id_simp(g, matchf=matchf, quiet=quiet, stats=stats)
+        i2 = spider_simp(g, matchf=matchf, quiet=quiet, stats=stats)
+        i3 = pivot_simp(g, matchf=matchf, quiet=quiet, stats=stats)
+        i4 = lcomp_simp(g, matchf=matchf, quiet=quiet, stats=stats)
         if not (i1 or i2 or i3 or i4): break
         i += 1
     return i != 0
+
+def _graph_like_matchf(g: BaseGraph[VT, ET], matchf: Callable[[VT | ET], bool] | None, edges: bool = False) -> Callable[[VT | ET], bool] | None:
+    """Restricts ``matchf`` to the vertices (or edges, if ``edges`` is True) whose
+    neighbourhood up to distance two, boundaries excluded, is graph-like.
+
+    The batch rewrites :func:`pivot_boundary_simp`, :func:`pivot_gadget_simp`, :func:`gadget_simp`
+    and :func:`supplementarity_simp` assume a graph-like diagram. A ``matchf`` that blocks some
+    spider fusions can leave simple edges between Z-spiders, so those rewrites must skip them.
+    The check depends on the current graph, so build the wrapper right before each batch rewrite.
+    If the whole diagram is already graph-like, ``matchf`` is returned unchanged."""
+    if matchf is None: return None
+    types = g.types()
+    if is_subgraph_graph_like(g, [v for v in g.vertices() if types[v] != VertexType.BOUNDARY]):
+        return matchf
+    f = matchf
+    def near_graph_like(vs: list[VT]) -> bool:
+        types = g.types()
+        region = set(vs)
+        for v in vs:
+            for n in g.neighbors(v):
+                region.add(n)
+                region.update(g.neighbors(n))
+        return is_subgraph_graph_like(g, [v for v in region if types[v] != VertexType.BOUNDARY])
+    if edges:
+        return lambda e: f(e) and near_graph_like(list(g.edge_st(cast(ET, e))))
+    return lambda v: f(v) and near_graph_like([cast(VT, v)])
 
 def clifford_simp(g: BaseGraph[VT, ET], matchf: Callable[[VT | ET], bool] | None = None, quiet: bool = True, stats: Stats | None = None) -> int:
     """Keeps doing rounds of :func:`interior_clifford_simp` and
     :func:`pivot_boundary_simp` until they can't be applied anymore."""
     i = False
     while True:
-        i = interior_clifford_simp(g)
-        i2 = pivot_boundary_simp(g)
+        i = interior_clifford_simp(g, matchf=matchf, quiet=quiet, stats=stats)
+        i2 = pivot_boundary_simp(g, matchf=_graph_like_matchf(g, matchf), quiet=quiet, stats=stats)
         if not i2:
             break
     return i
@@ -200,21 +231,21 @@ def reduce_scalar(g: BaseGraph[VT, ET], quiet: bool = True, stats: Stats | None 
     It skips the boundary pivots. Input must already be in graph-like form."""
     i = 0
     while True:
-        i1 = id_simp(g)
-        i2 = spider_simp(g)
-        i3 = remove_self_loop_simp(g)
-        i4 = pivot_simp(g)
-        i5 = lcomp_simp(g)
+        i1 = id_simp(g, quiet=quiet, stats=stats)
+        i2 = spider_simp(g, quiet=quiet, stats=stats)
+        i3 = remove_self_loop_simp(g, quiet=quiet, stats=stats)
+        i4 = pivot_simp(g, quiet=quiet, stats=stats)
+        i5 = lcomp_simp(g, quiet=quiet, stats=stats)
         if i1 or i2 or i3 or i4 or i5:
             i += 1
             continue
-        i5 = pivot_gadget_simp(g)
-        i6 = gadget_simp(g)
-        i7 = copy_simp(g)
+        i5 = pivot_gadget_simp(g, quiet=quiet, stats=stats)
+        i6 = gadget_simp(g, quiet=quiet, stats=stats)
+        i7 = copy_simp(g, quiet=quiet, stats=stats)
         if i5 or i6 or i7:
             i += 1
             continue
-        i8 = supplementarity_simp(g)
+        i8 = supplementarity_simp(g, quiet=quiet, stats=stats)
         if not i8: break
         i += 1
     return i
@@ -233,15 +264,15 @@ def full_reduce(g: BaseGraph[VT, ET], matchf: Callable[[VT | ET], bool] | None =
     if any(g.types()[h] == VertexType.H_BOX for h in g.vertices()):
         raise ValueError("Input graph is not a ZX-diagram as it contains an H-box.")
 
-    interior_clifford_simp(g)
-    pivot_gadget_simp(g)
+    interior_clifford_simp(g, matchf=matchf, quiet=quiet, stats=stats)
+    pivot_gadget_simp(g, matchf=_graph_like_matchf(g, matchf, edges=True), quiet=quiet, stats=stats)
     while True:
-        clifford_simp(g)
-        i = gadget_simp(g)
-        interior_clifford_simp(g)
-        k = copy_simp(g)
-        l = supplementarity_simp(g)
-        j = pivot_gadget_simp(g)
+        clifford_simp(g, matchf=matchf, quiet=quiet, stats=stats)
+        i = gadget_simp(g, matchf=_graph_like_matchf(g, matchf), quiet=quiet, stats=stats)
+        interior_clifford_simp(g, matchf=matchf, quiet=quiet, stats=stats)
+        k = copy_simp(g, matchf=matchf, quiet=quiet, stats=stats)
+        l = supplementarity_simp(g, matchf=_graph_like_matchf(g, matchf), quiet=quiet, stats=stats)
+        j = pivot_gadget_simp(g, matchf=_graph_like_matchf(g, matchf, edges=True), quiet=quiet, stats=stats)
         if not (i or j or k or l):
             g.remove_isolated_vertices()
             break
