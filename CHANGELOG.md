@@ -46,6 +46,7 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 - `gflow(..., pauli=True)` issues a `DeprecationWarning`; use `pauli_flow(...)` instead. The alias remains supported. (by @pmitos)
 
 ### Fixed
+- `ConditionalGate.to_graph()` now computes condition-scaled phase polynomials accurately for non-integer gates (`S`, `T`, `SX`, `ZPhase`, `XPhase`) when `condition_value` contains `0` bits, instead of flipping `(1 - bit)` into `(1 + bit)` modulo 2 before scaling by `inner.phase`.
 - OpenQASM export and parsing now support the `csxdg` gate (adjoint of `csx`).
 - `RZZ` and `PhaseGadget` now print correct string representations instead of misleading `ParityPhase` strings, and `PhaseGadget.name` is now `'PhaseGadget'`.
 - `Circuit.to_basic_gates` now properly decomposes `PhaseGadget` and `ParityPhase(as_gadget=True)` into basic CNOT and ZPhase gates, while `Circuit.to_graph` preserves phase gadgets as native ZX-diagram gadgets.
