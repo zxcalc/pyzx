@@ -8,6 +8,9 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 
 ## [Unreleased]
 
+### Fixed
+- `teleport_reduce` now keeps the global phase of the diagram. When it fused two phases with opposite signs it used `X Z(a) X = e^(i pi a) Z(-a)` without adding `e^(i pi a)` to the scalar, so for example `NOT T NOT T` (exactly `e^(i pi/4) I`) became `I`. The result was only equal up to a scalar, unlike the other simplifications. (by @0xrichardlu)
+
 ## [0.10.9] - 2026-12-02
 
 ### Fixed

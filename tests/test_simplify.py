@@ -400,6 +400,25 @@ class TestSimplify(unittest.TestCase):
                 self.assertTrue(compare_tensors(c, g))
                 self.assertTrue(compare_tensors(c, Circuit.from_graph(g)))
 
+    def test_teleport_reduce_preserves_scalar(self):
+        """Fusing two phases with opposite signs uses X Z(a) X = e^(i pi a) Z(-a), so
+        teleport_reduce must keep that global phase. NOT T NOT T is exactly e^(i pi/4) I."""
+        c = Circuit(1)
+        for gate in ["NOT", "T", "NOT", "T"]:
+            c.add_gate(gate, 0)
+        g = teleport_reduce(c.to_graph())
+        self.assertTrue(compare_tensors(c, g, preserve_scalar=True))
+        for phase in [Fraction(1, 8), Fraction(3, 16), Fraction(1, 3)]:
+            with self.subTest(phase=phase):
+                c = Circuit(2)
+                c.add_gate("NOT", 0)
+                c.add_gate("ZPhase", 0, phase)
+                c.add_gate("CNOT", 0, 1)
+                c.add_gate("NOT", 0)
+                c.add_gate("ZPhase", 0, phase)
+                g = teleport_reduce(c.to_graph())
+                self.assertTrue(compare_tensors(c, g, preserve_scalar=True))
+
     def test_to_graph_like_introduce_boundary_vertices(self):
         c = qasm(qasm_5)
         g = c.to_graph()
