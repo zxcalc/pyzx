@@ -92,6 +92,15 @@ class TestCircuit(unittest.TestCase):
                 c2 = Circuit.from_quipper(c.to_quipper())
                 self.assertTrue(compare_tensors(c.to_matrix(), c2.to_matrix(), preserve_scalar=False))
 
+    def test_cswap_to_qc_and_quipper_and_back(self):
+        # CSWAP used to be exported as CCZ, inherited from its base class.
+        for qubits in [(0, 1, 2), (2, 0, 1), (1, 2, 0)]:
+            c = Circuit(3)
+            c.add_gate("CSWAP", *qubits)
+            for c2 in [Circuit.from_qc(c.to_qc()), Circuit.from_quipper(c.to_quipper())]:
+                with self.subTest(qubits=qubits):
+                    self.assertTrue(compare_tensors(c.to_matrix(), c2.to_matrix(), preserve_scalar=False))
+
     def test_xcx_graph_and_quipper_roundtrip(self):
         # CX is an alias for CNOT
         self.assertIs(CX, CNOT)
