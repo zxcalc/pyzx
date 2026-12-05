@@ -92,6 +92,26 @@ class TestCircuit(unittest.TestCase):
                 c2 = Circuit.from_quipper(c.to_quipper())
                 self.assertTrue(compare_tensors(c.to_matrix(), c2.to_matrix(), preserve_scalar=False))
 
+    def test_qsim_single_qubit_gates(self):
+        from pyzx.circuit.qsimparser import parse_qsim
+        h = (1 + 1j) / 2
+        s = 1 / np.sqrt(2)
+        # Matrices of qsim's GateX2, GateY2 and GateHZ2 (lib/gates_qsim.h)
+        expected = {
+            'x_1_2': np.array([[h, h.conjugate()], [h.conjugate(), h]]),
+            'y_1_2': np.array([[h, -h], [h, h]]),
+            'hz_1_2': np.array([[h, -1j * s], [s, h]]),
+        }
+        for name, matrix in expected.items():
+            with self.subTest(gate=name):
+                c = parse_qsim("1\n0 {} 0\n".format(name))
+                self.assertTrue(compare_tensors(c.to_matrix(), matrix, preserve_scalar=False))
+
+    def test_qsim_unsupported_gate_raises(self):
+        from pyzx.circuit.qsimparser import parse_qsim
+        with self.assertRaises(TypeError):
+            parse_qsim("2\n0 h 0\n")
+
     def test_xcx_graph_and_quipper_roundtrip(self):
         # CX is an alias for CNOT
         self.assertIs(CX, CNOT)
