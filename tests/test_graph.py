@@ -362,6 +362,44 @@ class TestGraphBasicMethods(unittest.TestCase):
                 self.assertTrue(g2.is_ground(v2))
                 self.assertFalse(g2.is_ground(v1))
 
+    def _multigraph_with_one_edge(self):
+        g = Graph(backend="multigraph")
+        g.set_auto_simplify(False)
+        a = g.add_vertex(VertexType.Z)
+        b = g.add_vertex(VertexType.X)
+        g.add_edge((a, b), EdgeType.SIMPLE)
+        return g, a, b
+
+    def test_multigraph_clone_add_edge_leaves_original_unchanged(self):
+        """Adding a parallel edge to a clone must not change the original."""
+        g, a, b = self._multigraph_with_one_edge()
+        h = g.clone()
+        h.add_edge((a, b), EdgeType.HADAMARD)
+        self.assertEqual(sorted(g.edge_type(e) for e in g.edges()), [EdgeType.SIMPLE])
+        self.assertEqual(g.num_edges(), len(list(g.edges())))
+        self.assertEqual(sorted(h.edge_type(e) for e in h.edges()), [EdgeType.SIMPLE, EdgeType.HADAMARD])
+        self.assertEqual(h.num_edges(), len(list(h.edges())))
+
+    def test_multigraph_clone_remove_edge_leaves_original_unchanged(self):
+        """Removing an edge from a clone must not change the original."""
+        g, a, b = self._multigraph_with_one_edge()
+        h = g.clone()
+        h.remove_edge(next(iter(h.edges())))
+        self.assertEqual(len(list(g.edges())), 1)
+        self.assertEqual(g.num_edges(), len(list(g.edges())))
+        self.assertEqual(h.num_edges(), len(list(h.edges())))
+
+    def test_multigraph_clone_shares_edges_between_directions(self):
+        """In the clone, both directions of an edge must still be one object, not shared with the original."""
+        g, a, b = self._multigraph_with_one_edge()
+        h = g.clone()
+        self.assertIs(h.graph[a][b], h.graph[b][a])
+        self.assertIsNot(h.graph[a][b], g.graph[a][b])
+
+    def test_multigraph_clone_keeps_auto_simplify(self):
+        g, a, b = self._multigraph_with_one_edge()
+        self.assertFalse(g.clone().get_auto_simplify())
+
     def test_tensor_grounds(self):
         """tensor() should preserve grounds from the other graph."""
         for backend in ["simple", "multigraph"]:
