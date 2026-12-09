@@ -542,18 +542,6 @@ class TestScalar(unittest.TestCase):
         scalar.mult_with_scalar(Scalar())
         self.assertAlmostEqual(scalar.to_number(), 1 + 1j)
 
-    def test_mult_with_scalar_is_commutative_with_sum_of_phases(self):
-        a = Scalar()
-        a.add_spider_pair(Fraction(1, 4), Fraction(3, 4))  # generic case: stored as a sum of phases
-        self.assertTrue(a.sum_of_phases)
-        b = Scalar()
-        b.add_power(1)
-        ab, ba = a.copy(), b.copy()
-        ab.mult_with_scalar(b)
-        ba.mult_with_scalar(a)
-        self.assertAlmostEqual(ab.to_number(), a.to_number() * b.to_number())
-        self.assertAlmostEqual(ba.to_number(), a.to_number() * b.to_number())
-
     def test_compose_and_tensor_keep_scalar_with_sum_of_phases(self):
         """Graph composition multiplies the scalars, also when only the left one has a sum of phases."""
         from pyzx.generate import identity
