@@ -8,6 +8,10 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 
 ## [Unreleased]
 
+### Fixed
+- `Scalar.multiply_sum_of_phases` no longer discards the scalar's sum of phases when it is multiplied by an empty one (the factor 1). `Scalar.mult_with_scalar` does this for every scalar without a sum of phases, so `BaseGraph.compose` and `BaseGraph.tensor` gave wrong, order-dependent scalars when the left graph's scalar had a sum of phases, e.g. from the generic case of `Scalar.add_spider_pair`.
+- A sum of phases whose terms all cancel now makes the scalar 0 in `Scalar.multiply_sum_of_phases` and `Scalar.substitute_variables`. It was stored as an empty sum, which reads as 1. `substitute_variables` also reduces substituted phases mod 2, so that terms such as `e^(i*pi*0)` and `e^(i*pi*2)` combine. `Scalar.to_number` and `rank_width.scalar_to_number_exp2` now test whether the sum of phases is empty rather than whether its value is 0, like `quimb.py` already does.
+
 ## [0.10.9] - 2026-12-02
 
 ### Fixed
