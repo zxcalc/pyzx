@@ -8,6 +8,9 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 
 ## [Unreleased]
 
+### Fixed
+- `Multigraph.clone` no longer shares `Edge` objects with the original graph. It copied each vertex's neighbour dict shallowly, so adding or removing a parallel edge on the clone also changed the original, whose `num_edges()` then no longer matched its edges. `clone` now also keeps the `auto_simplify` setting instead of resetting it to `True`.
+
 ## [0.10.9] - 2026-12-02
 
 ### Fixed

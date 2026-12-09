@@ -89,8 +89,16 @@ class Multigraph(BaseGraph[int, tuple[int, int, EdgeType]]):
 
     def clone(self) -> 'Multigraph':
         cpy = Multigraph()
+        # graph[v][w] and graph[w][v] are the same mutable Edge object, so copy each Edge once and
+        # use the copy in both directions. A shallow copy of the dicts would share the Edges with self.
+        edges: dict[int, Edge] = {}
         for v, d in self.graph.items():
-            cpy.graph[v] = d.copy()
+            cpy.graph[v] = {}
+            for w, e in d.items():
+                if id(e) not in edges:
+                    edges[id(e)] = Edge(e.s, e.h, e.w_io)
+                cpy.graph[v][w] = edges[id(e)]
+        cpy._auto_simplify = self._auto_simplify
         cpy._vindex = self._vindex
         cpy.nedges = self.nedges
         cpy.ty = self.ty.copy()
