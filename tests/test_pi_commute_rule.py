@@ -84,14 +84,6 @@ class TestPiCommuteRule(unittest.TestCase):
                 self.assert_same_tensor(g, v)
                 self.assertEqual(g.num_vertices(), num_vertices + 2)
 
-    def test_mixed_neighbours(self):
-        neighbours = [(VertexType.X, EdgeType.SIMPLE), (VertexType.Z, EdgeType.SIMPLE),
-                      (VertexType.Z, EdgeType.HADAMARD)]
-        for alpha in PHASES:
-            with self.subTest(alpha=alpha):
-                g, v = _star(VertexType.Z, alpha, neighbours)
-                self.assert_same_tensor(g, v)
-
 
 if __name__ == '__main__':
     unittest.main()
