@@ -8,6 +8,9 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 
 ## [Unreleased]
 
+### Fixed
+- `Circuit.from_qasm` no longer rejects angles in scientific notation like `1.5e-3` as unbound variables. The phase parser only knew integers and plain decimals, so it read `1.5e-3` as `1.5*e - 3`. An `e` with no digits after it, like in `2e` or `e-1`, is still the variable `e` (#558) (by @kodeInInk).
+
 ## [0.10.9] - 2026-12-02
 
 ### Fixed

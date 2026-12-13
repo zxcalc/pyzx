@@ -605,11 +605,11 @@ poly_grammar = Lark("""
     exponent   : intf
     var        : CNAME ("[" INT "]")?
     intf       : INT
-    decimal    : DECIMAL
+    decimal    : FLOAT
     pi         : "\\pi" | "pi" | "π"
 
     %import common.INT
-    %import common.DECIMAL
+    %import common.FLOAT
     %import common.CNAME
     %import common.WS
     %ignore WS
