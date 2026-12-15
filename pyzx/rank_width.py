@@ -594,9 +594,9 @@ def scalar_to_number_exp2(s: Scalar) -> tuple[complex, int]:
     e, odd = divmod(s.power2, 2)
     factors = [cexp(s.phase), sqrt(2) ** odd, complex(s.floatfactor)]
     factors += [1 + cexp(node) for node in s.phasenodes]
-    sum_of_phases = sum((coeff * cexp(phase) for phase, coeff in s.sum_of_phases.items()), 0j)
-    if sum_of_phases != 0:
-        factors.append(sum_of_phases)
+    # An empty sum_of_phases is the factor 1. A non-empty one is a factor even if its value is 0.
+    if s.sum_of_phases:
+        factors.append(sum((coeff * cexp(phase) for phase, coeff in s.sum_of_phases.items()), 0j))
     m = 1 + 0j
     for f in factors:
         m *= f

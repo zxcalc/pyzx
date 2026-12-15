@@ -527,6 +527,55 @@ class TestScalar(unittest.TestCase):
         unicode_repr = scalar.to_unicode()
         self.assertIsInstance(unicode_repr, str)
 
+    def test_multiply_sum_of_phases_by_empty_sum_keeps_existing(self):
+        """An empty sum_of_phases is the factor 1, so multiplying by it changes nothing."""
+        scalar = Scalar()
+        scalar.multiply_sum_of_phases({0: 1, Fraction(1, 2): 1})  # 1 + i
+        scalar.multiply_sum_of_phases({})
+        self.assertEqual(scalar.sum_of_phases, {0: 1, Fraction(1, 2): 1})
+        self.assertAlmostEqual(scalar.to_number(), 1 + 1j)
+
+    def test_mult_with_scalar_keeps_sum_of_phases(self):
+        """Multiplying by a scalar without a sum of phases must keep this scalar's sum of phases."""
+        scalar = Scalar()
+        scalar.multiply_sum_of_phases({0: 1, Fraction(1, 2): 1})  # 1 + i
+        scalar.mult_with_scalar(Scalar())
+        self.assertAlmostEqual(scalar.to_number(), 1 + 1j)
+
+    def test_compose_and_tensor_keep_scalar_with_sum_of_phases(self):
+        """Graph composition multiplies the scalars, also when only the left one has a sum of phases."""
+        from pyzx.generate import identity
+        g = identity(1)
+        g.scalar.add_spider_pair(Fraction(1, 4), Fraction(3, 4))
+        expected = g.scalar.to_number()
+        plain = identity(1)
+        composed = g.copy()
+        composed.compose(plain)
+        self.assertAlmostEqual(composed.scalar.to_number(), expected)
+        self.assertAlmostEqual(g.tensor(plain).scalar.to_number(), expected)
+
+    def test_multiply_sum_of_phases_cancelling_to_zero(self):
+        """A product whose terms all cancel is 0, not the empty factor 1."""
+        scalar = Scalar()
+        scalar.multiply_sum_of_phases({0: 1, 1: -1})  # 1 - e^(i*pi) = 2
+        scalar.multiply_sum_of_phases({0: 1, 1: 1})   # times 1 + e^(i*pi) = 0
+        self.assertTrue(scalar.is_zero)
+        self.assertEqual(scalar.to_number(), 0)
+
+    def test_substitute_variables_sum_of_phases(self):
+        x = new_var('x', False)
+        (var,) = x.free_vars()
+        scalar = Scalar()
+        scalar.sum_of_phases = {x: 1, Fraction(0): -1}  # e^(i*pi*x) - 1
+        # x = 0: the terms cancel, so the factor is 0
+        zero = scalar.substitute_variables({var: Fraction(0)})
+        self.assertTrue(zero.is_zero)
+        self.assertEqual(zero.to_number(), 0)
+        # x = 2: the same phase as 0, so the terms cancel too
+        self.assertEqual(scalar.substitute_variables({var: Fraction(2)}).to_number(), 0)
+        # x = 1: e^(i*pi) - 1 = -2
+        self.assertAlmostEqual(scalar.substitute_variables({var: Fraction(1)}).to_number(), -2)
+
 
 
 if __name__ == '__main__':
