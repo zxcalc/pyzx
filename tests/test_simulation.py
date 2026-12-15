@@ -175,6 +175,44 @@ class TestSimulationDecompositions(unittest.TestCase):
                 self.assertEqual(len(gsum_n.graphs), expected_terms)
                 self.assertTrue(np.allclose(g.to_tensor(), gsum_n.to_tensor()))
 
+    def test_cat_decompositions_all_colours_and_pauli_phases(self) -> None:
+        """Verify cat_n for a centre spider with phase 0 or pi, of either colour, whose neighbours
+        are like-coloured (Hadamard edges) or opposite-coloured (simple edges), with phases other than pi/4."""
+        phases = [Fraction(1, 4), Fraction(3, 4), Fraction(5, 4), Fraction(7, 4), Fraction(1, 2), Fraction(1, 3)]
+        for n in (3, 4, 5, 6):
+            for centre_type in (VertexType.Z, VertexType.X):
+                other_type = VertexType.X if centre_type == VertexType.Z else VertexType.Z
+                for like in (True, False):
+                    for pauli in (Fraction(0), Fraction(1)):
+                        with self.subTest(n=n, centre=centre_type, like=like, pauli=pauli):
+                            g = Graph()
+                            v_center = g.add_vertex(centre_type, 1, 0, pauli)
+                            outputs = []
+                            for i in range(n):
+                                w = g.add_vertex(centre_type if like else other_type, 2, i, phases[i])
+                                g.add_edge((v_center, w), EdgeType.HADAMARD if like else EdgeType.SIMPLE)
+                                b = g.add_vertex(VertexType.BOUNDARY, 3, i)
+                                g.add_edge((w, b), EdgeType.SIMPLE)
+                                outputs.append(b)
+                            g.set_outputs(tuple(outputs))
+                            gsum = apply_decomp(Decomp.CAT_N, g, v_center)
+                            self.assertTrue(np.allclose(g.to_tensor(), gsum.to_tensor()))
+
+    def test_magic_decompositions_on_x_spiders(self) -> None:
+        """Verify magic2 and magic5 on T-like X-spiders, and on a mix of Z- and X-spiders."""
+        for n, decomp in ((2, Decomp.MAGIC_2), (5, Decomp.MAGIC_5)):
+            for mixed in (False, True):
+                with self.subTest(decomp=decomp.value, mixed=mixed):
+                    c = Circuit(n)
+                    for i in range(n):
+                        c.add_gate("ZPhase" if mixed and i % 2 else "XPhase", i, phase=Fraction(2 * i + 1, 4))
+                    c.add_gate("CNOT", 0, 1)
+                    g = c.to_graph()
+                    verts = [v for v in g.vertices() if g.phase(v).denominator == 4]
+                    self.assertEqual(len(verts), n)
+                    gsum = apply_decomp(decomp, g, verts)
+                    self.assertTrue(np.allclose(g.to_tensor(), gsum.to_tensor()))
+
     def test_lone_phase_1(self) -> None:
         """
         Verify lone_phase_1 decomposition, by testing 5 random valid structures.
@@ -518,6 +556,65 @@ class TestSimulationStrategies(unittest.TestCase):
         vxs, d = find_best_decomp(g_boring)
         self.assertIsNone(vxs)
         self.assertIsNone(d)
+
+    def test_simulate_without_t_gates(self) -> None:
+        """A diagram without T-spiders must still be reduced: the result is not just its scalar."""
+        for gates, state, effect in ((["NOT"], "0", "0"), (["NOT"], "0", "1"), (["HAD"], "0", "1"), (["S", "HAD"], "1", "1")):
+            c = Circuit(1)
+            for gate in gates:
+                c.add_gate(gate, 0)
+            g = c.to_graph()
+            g.apply_state(state)
+            g.apply_effect(effect)
+            true_amp = g.to_tensor().flatten()[0]
+            for strat in Strategy:
+                with self.subTest(gates=gates, state=state, effect=effect, strategy=strat.value):
+                    self.assertTrue(np.isclose(true_amp, simulate(strat, g), atol=1e-10))
+                    terms = full_decompose(strat, g)
+                    self.assertTrue(all(h.num_vertices() == 0 for h in terms))
+
+    def test_simulate_unreduced_cat_with_x_neighbours(self) -> None:
+        """The CNOT control below is a phase-0 Z-spider with three X-spider neighbours, so it is
+        picked as a cat3 state before the diagram is reduced. Its amplitude <10|CNOT T|00> is 0."""
+        c = Circuit(2)
+        c.add_gate("T", 1)
+        c.add_gate("CNOT", 0, 1)
+        g = c.to_graph()
+        g.apply_state("00")
+        g.apply_effect("10")
+        true_amp = g.to_tensor().flatten()[0]
+        self.assertTrue(np.isclose(true_amp, 0))
+        for strat in Strategy:
+            with self.subTest(strategy=strat.value):
+                self.assertTrue(np.isclose(true_amp, simulate(strat, g), atol=1e-10))
+
+    def test_simulate_random_unreduced_circuits(self) -> None:
+        """Compare every strategy with the exact amplitude on random closed Clifford+T circuits,
+        including X-rotations by multiples of pi/4, without reducing them first."""
+        import random
+        rng = random.Random(1234)
+        for k in range(40):
+            q = rng.randint(1, 3)
+            c = Circuit(q)
+            for _ in range(rng.randint(1, 16)):
+                r = rng.random()
+                if r < 0.3 and q > 1:
+                    a, b = rng.sample(range(q), 2)
+                    c.add_gate("CNOT", a, b)
+                elif r < 0.5:
+                    c.add_gate("HAD", rng.randrange(q))
+                elif r < 0.75:
+                    c.add_gate("T", rng.randrange(q))
+                else:
+                    c.add_gate("XPhase", rng.randrange(q), phase=Fraction(rng.choice([1, 3, 5, 7]), 4))
+            g = c.to_graph()
+            g.apply_state("".join(rng.choice("01") for _ in range(q)))
+            g.apply_effect("".join(rng.choice("01") for _ in range(q)))
+            true_amp = g.to_tensor().flatten()[0]
+            # BSS only accepts Z-spiders, so it is left out here.
+            for strat in (Strategy.CUT_RANDOM, Strategy.MAGIC_CAT, Strategy.LP_MC3):
+                with self.subTest(k=k, strategy=strat.value):
+                    self.assertTrue(np.isclose(true_amp, simulate(strat, g), atol=1e-8))
 
     def test_strategy_metadata(self) -> None:
         """Verify all Strategy enum entries have valid specifications and references."""

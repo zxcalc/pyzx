@@ -15,6 +15,8 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 - `teleport_reduce` now keeps the global phase of the diagram. When it fused two phases with opposite signs it used `X Z(a) X = e^(i pi a) Z(-a)` without adding `e^(i pi a)` to the scalar, so for example `NOT T NOT T` (exactly `e^(i pi/4) I`) became `I`. The result was only equal up to a scalar, unlike the other simplifications. (by @0xrichardlu)
 - `Circuit.to_qc` and `Circuit.to_quipper` now export `CSWAP` as its basic-gate decomposition. It used to inherit the names of its base class `CCZ` and was written out as a doubly controlled Z. (by @0xrichardlu)
 - `parse_qsim` now reads `hz_1_2` as the square root of W = (X + Y)/sqrt(2), as qsim defines it, instead of a rotation about (X - Y)/sqrt(2), and raises a `TypeError` for gates it does not support instead of silently dropping them. (by @0xrichardlu)
+- `simulation.simulate` and `simulation.full_decompose` no longer return wrong amplitudes for diagrams that have not been reduced first, such as a circuit with `apply_state` and `apply_effect`. A diagram without T-spiders was returned unreduced, so `simulate` gave only its scalar (e.g. 0.5 for `<0|X|0>`). The cat decompositions, `magic_5` and `magic_2` connected X-spiders as if they were Z-spiders, and the cat decompositions gave wrong results for a central spider with phase pi. (by @ArunSiddardha)
+
 
 ## [0.10.9] - 2026-12-02
 

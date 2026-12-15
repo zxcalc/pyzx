@@ -309,17 +309,22 @@ def gen_catlike_term(
         - An e^{i*pi/4} factor in its scalar, i.e. scal_phase=Fraction(1, 4)
 
     The `pi_case` parameter is used to handle the case where the phase of the
-    Clifford spider in the state being decomposed is pi.
+    Clifford spider in the state being decomposed is pi. That pi is moved onto the
+    leg of the last vertex, where it meets the T-spider as an X(pi): since
+    X T = e^{i*pi/4} T^dagger X, the cat state with a pi phase equals e^{i*pi/4} times
+    the cat state with phase 0, followed by S^dagger and X on that leg. These two
+    gates are added as extra spiders between the new central spider and the last vertex.
+
+    The vertices may be Z-spiders, or X-spiders seen through a colour change. For an
+    X-spider every edge type is toggled.
     """
     g = g_initial.clone()
-
-    # Handle central phase for pi case
-    if pi_case:
-        ph_central += 1
 
     # Add the scalar factor
     g.scalar.add_power(scal_power)
     g.scalar.add_phase(scal_phase if scal_positive else scal_phase + 1)
+    if pi_case:
+        g.scalar.add_phase(Fraction(1, 4))
 
     # Add the central and appendix vertices
     new_v1 = g.add_vertex(qubit=-1, row=-1, ty=VertexType.Z, phase=ph_central)
@@ -331,18 +336,23 @@ def gen_catlike_term(
     # Connect the central vertex to the outgoing vertices
     # and give each outgoing vertex the appropriate phase
     for i, v in enumerate(vertices):
-        phase_change = ph_base
-        # Handle pi case. We make an arbitrary choice of the last vertex
-        # as where to apply the correction.
+        # A Z-spider is joined by a simple edge to the spider that would be unfused from
+        # it, while an X-spider, seen as a Z-spider after a colour change, by a Hadamard edge.
+        to_v = EdgeType.SIMPLE if g.type(v) != VertexType.X else EdgeType.HADAMARD
         if pi_case and i == len(vertices) - 1:
-            phase_change -= Fraction(1, 2)
-            phase_change *= -1
+            # Unfuse the T-spider from v, and put the spider with phase ph_base, the
+            # S^dagger and the X(pi) between the central spider and v.
+            g.add_to_phase(v, -Fraction(1, 4))
+            base = g.add_vertex(qubit=-3, row=-1, ty=VertexType.Z, phase=ph_base - Fraction(1, 2))
+            not_v = g.add_vertex(qubit=-4, row=-1, ty=VertexType.X, phase=1)
+            g.add_edge((new_v1, base), eType_base)
+            g.add_edge((base, not_v), EdgeType.SIMPLE)
+            g.add_edge((not_v, v), to_v)
+            continue
         # Subtracting pi/4 and adding ph_base is equivalent to
         # unfusing, decomposing, then refusing.
-        phase_change -= Fraction(1, 4)
-
-        g.add_to_phase(v, phase_change)
-        g.add_edge((v, new_v1), eType_base)
+        g.add_to_phase(v, ph_base - Fraction(1, 4))
+        g.add_edge((v, new_v1), eType_base if to_v == EdgeType.SIMPLE else toggle_edge(eType_base))
 
     return g
 
