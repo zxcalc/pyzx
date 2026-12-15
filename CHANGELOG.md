@@ -10,6 +10,9 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 
 ### Fixed
 - `Multigraph.clone` no longer shares `Edge` objects with the original graph. It copied each vertex's neighbour dict shallowly, so adding or removing a parallel edge on the clone also changed the original, whose `num_edges()` then no longer matched its edges. `clone` now also keeps the `auto_simplify` setting instead of resetting it to `True`.
+- `teleport_reduce` now keeps the global phase of the diagram. When it fused two phases with opposite signs it used `X Z(a) X = e^(i pi a) Z(-a)` without adding `e^(i pi a)` to the scalar, so for example `NOT T NOT T` (exactly `e^(i pi/4) I`) became `I`. The result was only equal up to a scalar, unlike the other simplifications. (by @0xrichardlu)
+- `Circuit.to_qc` and `Circuit.to_quipper` now export `CSWAP` as its basic-gate decomposition. It used to inherit the names of its base class `CCZ` and was written out as a doubly controlled Z. (by @0xrichardlu)
+- `parse_qsim` now reads `hz_1_2` as the square root of W = (X + Y)/sqrt(2), as qsim defines it, instead of a rotation about (X - Y)/sqrt(2), and raises a `TypeError` for gates it does not support instead of silently dropping them. (by @0xrichardlu)
 
 ## [0.10.9] - 2026-12-02
 
