@@ -1358,6 +1358,13 @@ class Tofolli(CCZ):
 class CSWAP(CCZ):
     name = 'CSWAP'
     qasm_name = 'cswap'
+    # .qc and Quipper have no CSWAP, so export the basic-gate decomposition
+    # instead of inheriting CCZ's names.
+    qc_name = 'undefined'
+    quipper_name = 'undefined'
+
+    def to_quipper(self) -> str:
+        return Gate.to_quipper(self)
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, CSWAP): return False
