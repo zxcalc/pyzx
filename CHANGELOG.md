@@ -10,6 +10,7 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 
 ### Fixed
 - `Circuit.to_qc` and `Circuit.to_quipper` now export `CSWAP` as its basic-gate decomposition. It used to inherit the names of its base class `CCZ` and was written out as a doubly controlled Z. (by @0xrichardlu)
+- `parse_qsim` now reads `hz_1_2` as the square root of W = (X + Y)/sqrt(2), as qsim defines it, instead of a rotation about (X - Y)/sqrt(2), and raises a `TypeError` for gates it does not support instead of silently dropping them. (by @0xrichardlu)
 
 ## [0.10.9] - 2026-12-02
 
