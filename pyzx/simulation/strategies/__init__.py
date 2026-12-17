@@ -7,6 +7,7 @@ from enum import Enum
 from typing import Any, Callable, ParamSpec, TypeVar
 
 from ...graph.base import ET, VT, BaseGraph
+from ...simplify import full_reduce, tcount
 
 P = ParamSpec('P')
 T = TypeVar('T')
@@ -55,6 +56,12 @@ def full_decompose(kind: Strategy, g: BaseGraph[VT, ET], *args: Any, **kwargs: A
     strat_fn = get_strategy(kind)
     if (strat_fn is None):
         raise RuntimeError(f"Decomposition strategy {kind} is not properly registered.")
+    if tcount(g) == 0:
+        # There is nothing to decompose, and the strategies return such a graph unchanged.
+        # Reduce it first, so that the result is a scalar graph as for any other input.
+        g = g.copy()
+        full_reduce(g)
+        return [g]
     return strat_fn(g, *args, **kwargs)
 
 def register_strategy(kind: Strategy, reference: str = "") -> Callable[[Callable[P, T]], Callable[P, T]]:
