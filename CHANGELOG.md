@@ -9,7 +9,7 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 ## [Unreleased]
 
 ### Added
-- Clifford tableaux and Aaronson-Gottesman circuit synthesis, including isometry initialisations. (by @pmitos)
+- `CliffordTableau` represents Clifford unitaries, isometries, and stabiliser state preparations as signed binary tableaux. The number of input and output qubits is inferred from matrix shape. It checks commutation relations and stabiliser independence. `to_circuit()` uses Aaronson-Gottesman elimination to synthesise a circuit. It initialises any extra output wires in ket plus. (by @pmitos)
 
 ### Fixed
 - `Multigraph.clone` no longer shares `Edge` objects with the original graph. It copied each vertex's neighbour dict shallowly, so adding or removing a parallel edge on the clone also changed the original, whose `num_edges()` then no longer matched its edges. `clone` now also keeps the `auto_simplify` setting instead of resetting it to `True`.

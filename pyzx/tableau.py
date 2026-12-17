@@ -25,8 +25,8 @@ class CliffordTableau:
     """A signed binary tableau for a Clifford unitary or isometry.
 
     An n-input, m-output tableau has shape ``(n + m, 2*m + 1)``. Its rows
-    are the n logical X images, n logical Z images, and m-n independent
-    output stabilisers. Columns are
+    are first the n logical X images, next n logical Z images, and lastly m-n
+    independent output stabilisers. Columns are
     ``[x_0, ..., x_(m-1), z_0, ..., z_(m-1), r]``;
     the sign is ``(-1)^r``. (x,z)=(1,1) stands for Y.
     Wire zero is the leftmost. The dimensions are inferred from the shape
@@ -98,15 +98,23 @@ class CliffordTableau:
         ], dtype=np.uint8).reshape(len(self._rows), 2*m + 1)
 
     def to_circuit(self) -> Circuit:
-        """Synthesise by Aaronson-Gottesman elimination, up to global phase.
+        r"""Synthesise a Clifford circuit by Aaronson-Gottesman elimination.
 
-        For isometries, first complete a symplectic basis and prepend
-        ``InitAncilla`` gates preparing extra wires in ket plus. The returned
-        ``Circuit.qubits`` counts open inputs. Synthesis uses packed binary
-        arithmetic and does not optimise gate count, depth or connectivity.
+        For a unitary, the circuit implements the tableau up to global phase.
+        When there are more outputs than inputs, synthesis first completes
+        the symplectic basis and prepends ``InitAncilla`` gates to prepare
+        the extra wires in :math:`|+\rangle`. ``Circuit.qubits`` counts only
+        the open inputs.
 
-        Reference: Aaronson and Gottesman, Improved Simulation of Stabilizer
-        Circuits, Phys. Rev. A 70, 052328 (2004).
+        Each ancilla gives a factor of :math:`\sqrt{2}` to the circuit
+        matrix. For :math:`n` inputs and :math:`m` outputs, divide the result
+        of ``Circuit.to_matrix()`` by :math:`2^{(m-n)/2}` to obtain the
+        normalised isometry up to global phase.
+
+        Synthesis does not optimise gate count, depth, or connectivity.
+
+        See Aaronson and Gottesman, *Improved Simulation of Stabilizer
+        Circuits*, Phys. Rev. A 70, 052328 (2004).
         https://doi.org/10.1103/PhysRevA.70.052328
         """
         rows = _complete(self._rows, self.n_inputs, self.n_outputs)
@@ -118,6 +126,11 @@ class CliffordTableau:
 
 
 def _commutes(a: _Row, b: _Row) -> bool:
+    r"""Return whether the Pauli strings encoded by rows ``a`` and ``b`` commute.
+
+    They commute exactly when the binary symplectic product
+    :math:`x_a \cdot z_b + z_a \cdot x_b` is zero modulo two.
+    """
     return not (((a[0] & b[1]).bit_count() + (a[1] & b[0]).bit_count()) & 1)
 
 
@@ -162,7 +175,13 @@ def _complete(rows: tuple[_Row, ...], n: int, m: int) -> list[_Row]:
 
 
 def _conjugate(rows: list[_Row], name: str, a: int, b: int | None = None) -> None:
-    """Apply the signed stabiliser-tableau gate updates."""
+    r"""Conjugate every tableau row in place by the Clifford gate ``name``.
+
+    For a gate :math:`G`, replace each signed Pauli :math:`P` by
+    :math:`G P G^\dagger`. Single-qubit gates act on wire ``a``.
+    For ``CNOT``, ``a`` is the control and ``b`` the target.
+    For ``SWAP``, wires ``a`` and ``b`` are exchanged.
+    """
     bit, other = 1 << a, 0 if b is None else 1 << b
     for j, (x, z, r) in enumerate(rows):
         xa, za = bool(x & bit), bool(z & bit)
@@ -206,6 +225,7 @@ def _synthesise_ag(rows: list[_Row], n: int) -> Circuit:
     reduction = Circuit(n)
 
     def apply(name: str, a: int, b: int | None = None) -> None:
+        """Record a reduction gate and apply it to the tableau."""
         if b is None:
             reduction.add_gate(name, a)
         else:

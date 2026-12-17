@@ -32,8 +32,8 @@ class TestCliffordTableau(unittest.TestCase):
         matrix = circuit.to_matrix()
         self.assertEqual(matrix.shape, (1 << m, 1 << n))
         gram = matrix.conj().T @ matrix
-        self.assertGreater(gram[0, 0].real, 1e-10)
-        np.testing.assert_allclose(gram, gram[0, 0]*np.eye(1 << n), atol=1e-9)
+        # Each unnormalised plus state doubles the squared norm.
+        np.testing.assert_allclose(gram, 2**(m-n) * np.eye(1 << n), atol=1e-9)
         # Signed intertwining and stabiliser relations determine the isometry.
         for i, row in enumerate(tableau.matrix):
             expected = matrix
