@@ -15,6 +15,7 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 - `teleport_reduce` now keeps the global phase of the diagram. When it fused two phases with opposite signs it used `X Z(a) X = e^(i pi a) Z(-a)` without adding `e^(i pi a)` to the scalar, so for example `NOT T NOT T` (exactly `e^(i pi/4) I`) became `I`. The result was only equal up to a scalar, unlike the other simplifications. (by @0xrichardlu)
 - `Circuit.to_qc` and `Circuit.to_quipper` now export `CSWAP` as its basic-gate decomposition. It used to inherit the names of its base class `CCZ` and was written out as a doubly controlled Z. (by @0xrichardlu)
 - `parse_qsim` now reads `hz_1_2` as the square root of W = (X + Y)/sqrt(2), as qsim defines it, instead of a rotation about (X - Y)/sqrt(2), and raises a `TypeError` for gates it does not support instead of silently dropping them. (by @0xrichardlu)
+- `pi_commute` now keeps the diagram equal instead of only proportional. Pushing a pi out of a spider with phase `alpha` negates `alpha`, which multiplies the diagram by `e^(-i*pi*alpha)`; the rule now multiplies the scalar by `e^(i*pi*alpha)` to make up for it. For a neighbour that can't absorb the pi, the spider it inserts on the edge now has phase pi; it had phase 0, so the result wasn't even proportional to the input.
 
 ## [0.10.9] - 2026-12-02
 
