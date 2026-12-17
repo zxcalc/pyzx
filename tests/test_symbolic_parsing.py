@@ -358,6 +358,21 @@ class TestSymbolicParsing(unittest.TestCase):
         self.assertEqual(result.terms[0][0], Fraction(2, 5))
         self.assertIsInstance(result.terms[0][0], Fraction)
 
+    def test_scientific_notation(self):
+        """Test numbers written in scientific notation."""
+        self.assertEqual(parse("1.5e-3", self.new_var), new_const(Fraction(3, 2000)))
+        self.assertEqual(parse("2e1", self.new_var), new_const(20))
+        self.assertEqual(parse("2.5E-1", self.new_var), new_const(Fraction(1, 4)))
+        self.assertEqual(parse("0.5e0", self.new_var), new_const(Fraction(1, 2)))
+
+    def test_e_without_exponent_is_variable(self):
+        """Test that e is still a variable when no exponent follows it."""
+        e = self.new_var("e")
+        self.assertEqual(parse("2e", self.new_var), 2 * e)
+        self.assertEqual(parse("0.5e", self.new_var), Fraction(1, 2) * e)
+        self.assertEqual(parse("e-1", self.new_var), e - 1)
+        self.assertEqual(parse("e0-1", self.new_var), self.new_var("e0") - 1)
+
     def test_division_by_non_constant_rejected(self):
         """Divisors must be constants; the grammar accepts them syntactically
         but `Poly.__truediv__` and `parse` should refuse to evaluate."""
