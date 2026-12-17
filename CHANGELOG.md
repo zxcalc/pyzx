@@ -8,6 +8,9 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 
 ## [Unreleased]
 
+### Added
+- `CliffordTableau` represents Clifford unitaries, isometries, and stabiliser state preparations as signed binary tableaux. The number of input and output qubits is inferred from matrix shape. It checks commutation relations and stabiliser independence. `to_circuit()` uses Aaronson-Gottesman elimination to synthesise a circuit. It initialises any extra output wires in ket plus. (by @pmitos)
+
 ### Fixed
 - `Circuit.from_qasm` no longer rejects angles in scientific notation like `1.5e-3` as unbound variables. The phase parser only knew integers and plain decimals, so it read `1.5e-3` as `1.5*e - 3`. An `e` with no digits after it, like in `2e` or `e-1`, is still the variable `e` (#558) (by @kodeInInk).
 - `Scalar.multiply_sum_of_phases` no longer discards the scalar's sum of phases when it is multiplied by an empty one (the factor 1). `Scalar.mult_with_scalar` does this for every scalar without a sum of phases, so `BaseGraph.compose` and `BaseGraph.tensor` gave wrong, order-dependent scalars when the left graph's scalar had a sum of phases, e.g. from the generic case of `Scalar.add_spider_pair`.

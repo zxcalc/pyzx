@@ -35,6 +35,13 @@ Circuit API
    :members:
 
 
+Clifford tableaux
+-----------------
+
+.. autoclass:: pyzx.tableau.CliffordTableau
+   :members:
+
+
 Flow finding
 ------------
 
