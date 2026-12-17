@@ -210,11 +210,15 @@ class Scalar:
         for phase, coeff in self.sum_of_phases.items():
             if isinstance(phase, Poly):
                 new_phase = simplify_poly(phase.substitute(var_map))
+                if isinstance(new_phase, (int, Fraction)):
+                    new_phase = new_phase % 2  # so that e.g. 0 and 2 are combined into one term
             else:
                 new_phase = phase
             s.sum_of_phases[new_phase] = s.sum_of_phases.get(new_phase, 0) + coeff  # type: ignore[index,arg-type]
-            if s.sum_of_phases[new_phase] == 0:  # type: ignore[index]
-                del s.sum_of_phases[new_phase]  # type: ignore[arg-type]
+        s.sum_of_phases = {p: c for p, c in s.sum_of_phases.items() if c != 0}
+        if self.sum_of_phases and not s.sum_of_phases:
+            # Every term cancelled, so the factor is 0. An empty sum_of_phases would read as 1.
+            s.is_zero = True
 
         return s
 
@@ -224,11 +228,9 @@ class Scalar:
         val = cexp(self.phase)
         for node in self.phasenodes: # Node should be a Fraction
             val *= 1+cexp(node)
-        sum_of_phases_val = 0j
-        for phase, coeff in self.sum_of_phases.items():
-            sum_of_phases_val += coeff * cexp(phase)
-        if sum_of_phases_val != 0:
-            val *= sum_of_phases_val
+        # An empty sum_of_phases is the factor 1. A non-empty one is a factor even if its value is 0.
+        if self.sum_of_phases:
+            val *= sum(coeff * cexp(phase) for phase, coeff in self.sum_of_phases.items())
         val *= math.sqrt(2)**self.power2
         return val*self.floatfactor
 
@@ -388,20 +390,22 @@ class Scalar:
 
     def multiply_sum_of_phases(self, phases: dict[FractionLike, int]) -> None:
         """Adds a sum of phases to the scalar. The input is a dictionary mapping
-        phase -> coefficient in the sum."""
+        phase -> coefficient in the sum. An empty dictionary is the empty sum
+        factor, i.e. 1, and leaves the scalar unchanged."""
+        if not phases:
+            return
+        current = self.sum_of_phases or {0: 1}
         new_sum_of_phases: dict[FractionLike, int] = {}
         # Use the distributive law: (a*e^ip1)(b*e^ip2) = (a*b)*e^i(p1+p2)
-        if not self.sum_of_phases:
-            self.sum_of_phases = {0:1}
         for phase1, coeff1 in phases.items():
-            for phase2, coeff2 in self.sum_of_phases.items():
+            for phase2, coeff2 in current.items():
                 new_phase = (phase1 + phase2) % 2
-                new_coeff = coeff1 * coeff2
                 # Add the resulting term, combining with any existing term that has the same new polynomial
-                new_sum_of_phases[new_phase] = new_sum_of_phases.get(new_phase, 0) + new_coeff
-                if new_sum_of_phases[new_phase] == 0:
-                    del new_sum_of_phases[new_phase]
-        self.sum_of_phases = new_sum_of_phases
+                new_sum_of_phases[new_phase] = new_sum_of_phases.get(new_phase, 0) + coeff1 * coeff2
+        self.sum_of_phases = {p: c for p, c in new_sum_of_phases.items() if c != 0}
+        if not self.sum_of_phases:
+            # Every term cancelled, so the factor is 0. An empty sum_of_phases would read as 1.
+            self.is_zero = True
 
     def mult_with_scalar(self, other: 'Scalar') -> None:
         """Multiplies two instances of Scalar together."""
