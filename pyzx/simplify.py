@@ -476,7 +476,12 @@ class Simplifier(Generic[VT, ET]):
         if phase_is_clifford(p1) or phase_is_clifford(p2): raise Exception("Clifford phases here??")
         # Both have non-Clifford phase
         if m1*m2 == 1: phase = (p1 + p2)%2
-        else: phase = p1 - p2
+        else:
+            phase = p1 - p2
+            # The phase p2 enters v1 with the opposite sign, which uses
+            # X Z(p2) X = e^(i pi p2) Z(-p2). Keep that global phase so that the
+            # output diagram is equal to the input, not just equal up to a scalar.
+            self.mastergraph.scalar.add_phase(p2)
         self.mastergraph.set_phase(v1,phase)
         self.mastergraph.set_phase(v2,0)
 

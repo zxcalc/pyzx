@@ -9,6 +9,18 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 ## [Unreleased]
 
 ### Fixed
+- `Circuit.from_qasm` no longer rejects angles in scientific notation like `1.5e-3` as unbound variables. The phase parser only knew integers and plain decimals, so it read `1.5e-3` as `1.5*e - 3`. An `e` with no digits after it, like in `2e` or `e-1`, is still the variable `e` (#558) (by @kodeInInk).
+- `Scalar.multiply_sum_of_phases` no longer discards the scalar's sum of phases when it is multiplied by an empty one (the factor 1). `Scalar.mult_with_scalar` does this for every scalar without a sum of phases, so `BaseGraph.compose` and `BaseGraph.tensor` gave wrong, order-dependent scalars when the left graph's scalar had a sum of phases, e.g. from the generic case of `Scalar.add_spider_pair`.
+- A sum of phases whose terms all cancel now makes the scalar 0 in `Scalar.multiply_sum_of_phases` and `Scalar.substitute_variables`. It was stored as an empty sum, which reads as 1. `substitute_variables` also reduces substituted phases mod 2, so that terms such as `e^(i*pi*0)` and `e^(i*pi*2)` combine. `Scalar.to_number` and `rank_width.scalar_to_number_exp2` now test whether the sum of phases is empty rather than whether its value is 0, like `quimb.py` already does.
+- `Multigraph.clone` no longer shares `Edge` objects with the original graph. It copied each vertex's neighbour dict shallowly, so adding or removing a parallel edge on the clone also changed the original, whose `num_edges()` then no longer matched its edges. `clone` now also keeps the `auto_simplify` setting instead of resetting it to `True`.
+- `teleport_reduce` now keeps the global phase of the diagram. When it fused two phases with opposite signs it used `X Z(a) X = e^(i pi a) Z(-a)` without adding `e^(i pi a)` to the scalar, so for example `NOT T NOT T` (exactly `e^(i pi/4) I`) became `I`. The result was only equal up to a scalar, unlike the other simplifications. (by @0xrichardlu)
+- `Circuit.to_qc` and `Circuit.to_quipper` now export `CSWAP` as its basic-gate decomposition. It used to inherit the names of its base class `CCZ` and was written out as a doubly controlled Z. (by @0xrichardlu)
+- `parse_qsim` now reads `hz_1_2` as the square root of W = (X + Y)/sqrt(2), as qsim defines it, instead of a rotation about (X - Y)/sqrt(2), and raises a `TypeError` for gates it does not support instead of silently dropping them. (by @0xrichardlu)
+- `pi_commute` now keeps the diagram equal instead of only proportional. Pushing a pi out of a spider with phase `alpha` negates `alpha`, which multiplies the diagram by `e^(-i*pi*alpha)`; the rule now multiplies the scalar by `e^(i*pi*alpha)` to make up for it. For a neighbour that can't absorb the pi, the spider it inserts on the edge now has phase pi; it had phase 0, so the result wasn't even proportional to the input.
+
+## [0.10.9] - 2026-12-02
+
+### Fixed
 - `to_graph_like` no longer drops a Hadamard on a wire that connects an input directly to an output. It replaced such an edge with a chain equal to the identity regardless of the edge type, so a qubit that reduced to a single `H` (e.g. after `full_reduce`) lost it, and the extracted circuit and `GeneticOptimizer` results were wrong. (by @0xrichardlu)
 - `Circuit.from_qasm` now handles angle expressions that mix multiples of π with plain numbers. Previously the whole expression was read in units of π whenever it contained `pi`, so `rz(pi/2 + 0.5)` became `rz(π)`, and numeric constants in parametrised custom gate bodies (e.g. `rz(theta + 0.5)`) were never converted from radians. Each term is now converted on its own. (by @0xrichardlu)
 - `tensorfy` with a rank-width strategy no longer raises an `OverflowError` or returns 0 when the diagram's scalar or the contracted tensor is outside the float range but their product is not, as can happen for large closed diagrams. The contraction now keeps the power of two in a separate integer, and the scalar is converted the same way, so they are only combined at the end. `preserve_scalar=False` no longer evaluates the scalar at all (#575) (by @gauthamkanagaraj).
@@ -22,6 +34,7 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 - `graph_to_circuit` and `parse_quipper_block` now add `XCX` gates correctly instead of raising `KeyError: 'CX'`, and `"CX"` is registered as an alias for `CNOT` in `gate_types` and exported in `pyzx.circuit`.
 - `Circuit.from_qasm` now reads phases written with the OpenQASM 3 `π` constant, such as `rz(π/4)`, as multiples of π instead of dividing them by π a second time. (by @anubhavlal07)
 - The graph-like matchers `check_lcomp`, `check_pivot`, `check_pivot_boundary`, and `check_pivot_gadget` now properly check that the neighbourhoods of the selected vertices are graph-like.
+- The graph-like check used by these matchers (`utils.is_subgraph_graph_like`) now only looks at the edges of the subgraph instead of at every pair of its vertices, and `check_lcomp` checks the phase of the vertex before checking its neighbourhood. This removes the 2-3x slowdown of `full_reduce` that the stricter matchers caused; the results are unchanged. (by @KainanP)
 - `generate.phase_poly_from_gadgets` no longer raises `TypeError` for numpy integer parities, and caps `n_gadgets` at the number of available parities instead of raising `ValueError` (#589). (by @0xrichardlu)
 - `FSim.to_adjoint` now raises `NotImplementedError` instead of returning the gate unchanged, so `Circuit.adjoint` and `Circuit.verify_equality` no longer silently give wrong results for circuits containing `FSim` (#587). (by @0xrichardlu)
 - `teleport_reduce` no longer changes the semantics of circuits with non-Clifford phases that are not multiples of pi/4 (e.g. pi/8): when a phantom non-Clifford phase was re-fused, `Simplifier.fuse_phases` lost its sign (#586). (by @0xrichardlu)
@@ -44,6 +57,7 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 - `gflow(..., pauli=True)` issues a `DeprecationWarning`; use `pauli_flow(...)` instead. The alias remains supported. (by @pmitos)
 
 ### Fixed
+- OpenQASM export and parsing now support the `csxdg` gate (adjoint of `csx`).
 - `RZZ` and `PhaseGadget` now print correct string representations instead of misleading `ParityPhase` strings, and `PhaseGadget.name` is now `'PhaseGadget'`.
 - `Circuit.to_basic_gates` now properly decomposes `PhaseGadget` and `ParityPhase(as_gadget=True)` into basic CNOT and ZPhase gates, while `Circuit.to_graph` preserves phase gadgets as native ZX-diagram gadgets.
 - `ParityPhase.to_graph` now adds the missing scalar correction factor $\sqrt{2}^{k-1}$ when `as_gadget=True` (and for `PhaseGadget`), ensuring that diagrams representing phase gadgets have the correct global scalar and unitary matrix semantics under `to_matrix()` and `compare_tensors(..., preserve_scalar=True)`.

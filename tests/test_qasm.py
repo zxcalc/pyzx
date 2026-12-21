@@ -146,6 +146,19 @@ class TestQASM(unittest.TestCase):
         self.assertAlmostEqual(phase("myrz(pi/4)", body), 0.25 + 0.5 / math.pi)
         self.assertAlmostEqual(phase("myrz(1.0)", body), 1.5 / math.pi)
 
+    def test_parse_qasm_scientific_notation(self):
+        qasm = Circuit.from_qasm("""
+        OPENQASM 2.0;
+        include "qelib1.inc";
+        qreg q[1];
+        rz(5e-1*pi) q[0];
+        rx(-2.5E-1*pi) q[0];
+        """)
+        c = Circuit(1)
+        c.add_gate("ZPhase", 0, Fraction(1, 2))
+        c.add_gate("XPhase", 0, Fraction(-1, 4))
+        self.assertListEqual(c.gates, qasm.gates)
+
     def test_load_qasm_from_file(self):
         c = Circuit(1)
         c.add_gate("YPhase", 0, Fraction(1, 4))

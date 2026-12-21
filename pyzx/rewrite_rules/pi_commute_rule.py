@@ -55,7 +55,11 @@ def unsafe_pi_commute(g: BaseGraph[VT, ET], v: VT) -> bool:
         color_change_diagram(g)
 
 
-    g.set_phase(v, -g.phase(v))
+    # A spider with phase -alpha and a pi on each leg is e^(-i*pi*alpha) times the spider with phase alpha,
+    # so multiply the scalar by e^(i*pi*alpha) to keep the diagram equal.
+    alpha = g.phase(v)
+    g.scalar.add_phase(alpha)
+    g.set_phase(v, -alpha)
     ns = g.neighbors(v)
     for w in ns:
         e = g.edge(v, w)
@@ -64,10 +68,12 @@ def unsafe_pi_commute(g: BaseGraph[VT, ET], v: VT) -> bool:
             (g.type(w) == VertexType.X and et == EdgeType.SIMPLE)):
             g.add_to_phase(w, 1)
         else:
+            # w can't absorb the pi, so put it on the edge as an X(pi) spider.
             g.remove_edge(e)
             c = g.add_vertex(VertexType.X,
                     qubit=0.5*(g.qubit(v) + g.qubit(w)),
-                    row=0.5*(g.row(v) + g.row(w)))
+                    row=0.5*(g.row(v) + g.row(w)),
+                    phase=1)
             g.add_edge((v, c))
             g.add_edge((c, w), edgetype=et)
 

@@ -520,6 +520,7 @@ class SX(XPhase):
 class CSX(Gate):
     name = 'CSX'
     qasm_name = 'csx'
+    qasm_name_adjoint = 'csxdg'
     def __init__(self, control: int, target: int, adjoint: bool = False) -> None:
         self.target = target
         self.control = control
@@ -1357,6 +1358,13 @@ class Tofolli(CCZ):
 class CSWAP(CCZ):
     name = 'CSWAP'
     qasm_name = 'cswap'
+    # .qc and Quipper have no CSWAP, so export the basic-gate decomposition
+    # instead of inheriting CCZ's names.
+    qc_name = 'undefined'
+    quipper_name = 'undefined'
+
+    def to_quipper(self) -> str:
+        return Gate.to_quipper(self)
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, CSWAP): return False
@@ -1908,6 +1916,7 @@ qasm_gate_table: dict[str, type[Gate]] = {
     "sx": SX,
     "sxdg": SX,
     "csx": CSX,
+    "csxdg": CSX,
     "h": HAD,
     "rx": XPhase,
     "ry": YPhase,
