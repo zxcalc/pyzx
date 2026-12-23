@@ -196,6 +196,23 @@ class TestCircuit(unittest.TestCase):
         cz_matrix = np.array([[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,-1]])
         self.assertTrue(compare_tensors(c.to_matrix(),cz_matrix))
 
+    def test_cry_integer_phase(self):
+        # CRY halved an integer phase with floor division, so cry(pi) became the identity.
+        from pyzx.circuit.gates import CRY
+        for phase in (1, -1, 2, 3):
+            with self.subTest(phase=phase):
+                c = Circuit(2)
+                c.add_gate(CRY(0, 1, phase))
+                half = math.pi * phase / 2
+                ry = np.array([[math.cos(half), -math.sin(half)],
+                               [math.sin(half), math.cos(half)]])
+                cry_matrix = np.eye(4)
+                cry_matrix[2:, 2:] = ry
+                self.assertTrue(compare_tensors(c.to_matrix(), cry_matrix))
+                c2 = Circuit(2)
+                c2.add_gate(CRY(0, 1, Fraction(phase)))
+                self.assertTrue(compare_tensors(c.to_matrix(), c2.to_matrix()))
+
     def test_gate_equality_compares_phases(self):
         from pyzx.circuit.gates import U2, U3, CU3, CU, ConditionalGate
         self.assertEqual(U3(0, Fraction(1,2), Fraction(1,4), 0), U3(0, Fraction(1,2), Fraction(1,4), 0))

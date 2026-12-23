@@ -773,10 +773,10 @@ class CRY(Gate):
         self.phase = phase
 
     def to_basic_gates(self) -> list[Gate]:
-        half_phase = self.phase // 2 if isinstance(self.phase, int) else self.phase / 2
-        return YPhase(self.target, half_phase).to_basic_gates() + \
+        phase = half_phase(self.phase)
+        return YPhase(self.target, phase).to_basic_gates() + \
                [CNOT(self.control, self.target)] + \
-               YPhase(self.target, -half_phase).to_basic_gates() + \
+               YPhase(self.target, -phase).to_basic_gates() + \
                [CNOT(self.control, self.target)]
 
     def to_graph(self, g: BaseGraph[VT, ET], q_mapper: TargetMapper[VT], c_mapper: TargetMapper[VT]) -> None:
