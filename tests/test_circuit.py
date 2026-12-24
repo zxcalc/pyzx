@@ -27,8 +27,9 @@ if __name__ == '__main__':
     sys.path.append('..')
     sys.path.append('.')
 mydir = os.path.dirname(__file__)
-from pyzx.generate import cliffordT, cliffords
-from pyzx.simplify import clifford_simp
+from pyzx.generate import cliffordT, cliffords, qft
+from pyzx.simplify import clifford_simp, tcount
+from pyzx.symbolic import new_var
 from pyzx.extract import extract_circuit
 from pyzx.circuit import Circuit, PauliExponential, PhaseGadget
 from pyzx.circuit.gates import ParityPhase, FSim, U2, U3, CU3, CU, CSX, RZZ, CNOT, ZPhase, XCX, CX
@@ -205,6 +206,40 @@ class TestCircuit(unittest.TestCase):
         self.assertNotEqual(CU(0, 1, 0, 0, 0, Fraction(1,4)), CU(0, 1, 0, 0, 0, 0))
         self.assertNotEqual(ConditionalGate("c", 1, U3(0, Fraction(1,2), 0, 0), 1),
                             ConditionalGate("c", 1, U3(0, 0, 0, 0), 1))
+
+    def test_tcount_of_composite_gates(self):
+        # Gates without their own tcount, like CRZ and CHAD, used to be counted as 0.
+        from pyzx.circuit.gates import CHAD, CPhase, CRX, CRY, CRZ, CSWAP, CY, CZ, RXX, SWAP, YPhase
+        quarter, half, one = Fraction(1, 4), Fraction(1, 2), Fraction(1)
+        for gate, expected in [
+            (CHAD(0, 1), 2), (CSX(0, 1), 3), (CSX(0, 1, adjoint=True), 3),
+            (CRX(0, 1, half), 2), (CRY(0, 1, half), 2), (CRZ(0, 1, half), 2), (CPhase(0, 1, half), 3),
+            (RXX(0, 1, quarter), 3), (U2(0, quarter, quarter), 2), (U3(0, quarter, quarter, quarter), 3),
+            (CU3(0, 1, half, Fraction(0), Fraction(0)), 2), (CU(0, 1, half, Fraction(0), Fraction(0), quarter), 3),
+            (CSWAP(0, 1, 2), 7), (YPhase(0, quarter), 1), (RZZ(0, 1, quarter), 1),
+            (CRX(0, 1, one), 0), (CRY(0, 1, one), 0), (CRZ(0, 1, one), 0), (CPhase(0, 1, one), 0),
+            (U3(0, half, one, -half), 0), (CNOT(0, 1), 0), (CY(0, 1), 0), (CZ(0, 1), 0), (XCX(0, 1), 0), (SWAP(0, 1), 0),
+        ]:
+            with self.subTest(gate=str(gate)):
+                c = Circuit(3)
+                c.add_gate(gate)
+                self.assertEqual(c.tcount(), expected)
+                self.assertEqual(c.stats_dict()["tcount"], expected)
+                self.assertEqual(c.to_basic_gates().tcount(), expected)
+                self.assertEqual(tcount(c.to_graph()), expected)
+
+    def test_tcount_of_qft(self):
+        c = qft(4)
+        self.assertEqual(c.tcount(), 18)
+        self.assertEqual(c.tcount(), tcount(c.to_graph()))
+
+    def test_tcount_of_symbolic_phases(self):
+        from pyzx.circuit.gates import CRZ, XPhase, YPhase
+        a, b = new_var('a', is_bool=False), new_var('b', is_bool=True)
+        for gate in (ZPhase, XPhase, YPhase):
+            self.assertEqual(gate(0, a).tcount(), 1)
+            self.assertEqual(gate(0, b).tcount(), 0)
+        self.assertEqual(CRZ(0, 1, a).tcount(), 2)
 
     def test_measurement_gate(self):
         c = Circuit(2)

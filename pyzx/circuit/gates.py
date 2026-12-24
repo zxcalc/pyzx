@@ -244,7 +244,8 @@ class Gate:
         return g
 
     def tcount(self) -> int:
-        return 0
+        """Returns the amount of non-Clifford phases in the basic gates this gate consists of."""
+        return sum(g.tcount() for g in self.to_basic_gates() if g is not self)
 
     def reposition(self: Tvar, mask: list[int], bit_mask: list[int] | None = None) -> Tvar:
         g = self.copy()
@@ -376,6 +377,8 @@ class ZPhase(Gate):
         strings[self.target].append(s)
 
     def tcount(self) -> int:
+        if isinstance(self.phase, Poly):
+            return 0 if phase_is_clifford(self.phase) else 1
         return 1 if self.phase.denominator > 2 else 0
 
     def split_phases(self) -> list['ZPhase']:
@@ -486,6 +489,8 @@ class XPhase(Gate):
         return [XPhase(self.target, phase)]
 
     def tcount(self) -> int:
+        if isinstance(self.phase, Poly):
+            return 0 if phase_is_clifford(self.phase) else 1
         return 1 if self.phase.denominator > 2 else 0
 
     def split_phases(self) -> list[Gate]:
@@ -581,9 +586,6 @@ class YPhase(Gate):
     def to_graph(self, g: BaseGraph[VT, ET], q_mapper: TargetMapper[VT], c_mapper: TargetMapper[VT]) -> None:
         for gate in self.to_basic_gates():
             gate.to_graph(g, q_mapper, c_mapper)
-
-    def tcount(self) -> int:
-        return 1 if self.phase.denominator > 2 else 0
 
 class Y(YPhase):
     name = 'Y'

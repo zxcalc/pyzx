@@ -17,6 +17,7 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 - `Circuit.to_qc` and `Circuit.to_quipper` now export `CSWAP` as its basic-gate decomposition. It used to inherit the names of its base class `CCZ` and was written out as a doubly controlled Z. (by @0xrichardlu)
 - `parse_qsim` now reads `hz_1_2` as the square root of W = (X + Y)/sqrt(2), as qsim defines it, instead of a rotation about (X - Y)/sqrt(2), and raises a `TypeError` for gates it does not support instead of silently dropping them. (by @0xrichardlu)
 - `pi_commute` now keeps the diagram equal instead of only proportional. Pushing a pi out of a spider with phase `alpha` negates `alpha`, which multiplies the diagram by `e^(-i*pi*alpha)`; the rule now multiplies the scalar by `e^(i*pi*alpha)` to make up for it. For a neighbour that can't absorb the pi, the spider it inserts on the edge now has phase pi; it had phase 0, so the result wasn't even proportional to the input.
+- `Circuit.tcount`, `Circuit.stats` and `Circuit.stats_dict` no longer count `CRX`, `CRY`, `CRZ`, `CPhase`, `CHAD`, `CSX`, `RXX`, `U2`, `U3`, `CU3` and `CU` as zero T gates. A gate without its own `tcount` is now counted through its basic gates, so for example `generate.qft(4)` has a T-count of 18 instead of 0. Symbolic phases of `ZPhase`, `XPhase` and `YPhase` are counted as well instead of raising a `NotImplementedError`. (by @Salehin-Sammo)
 
 ## [0.10.9] - 2026-12-02
 
