@@ -17,6 +17,8 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 - `Circuit.to_qc` and `Circuit.to_quipper` now export `CSWAP` as its basic-gate decomposition. It used to inherit the names of its base class `CCZ` and was written out as a doubly controlled Z. (by @0xrichardlu)
 - `parse_qsim` now reads `hz_1_2` as the square root of W = (X + Y)/sqrt(2), as qsim defines it, instead of a rotation about (X - Y)/sqrt(2), and raises a `TypeError` for gates it does not support instead of silently dropping them. (by @0xrichardlu)
 - `pi_commute` now keeps the diagram equal instead of only proportional. Pushing a pi out of a spider with phase `alpha` negates `alpha`, which multiplies the diagram by `e^(-i*pi*alpha)`; the rule now multiplies the scalar by `e^(i*pi*alpha)` to make up for it. For a neighbour that can't absorb the pi, the spider it inserts on the edge now has phase pi; it had phase 0, so the result wasn't even proportional to the input.
+- `full_reduce` and `zh_simp` no longer change the diagram when a Z-spider and an arity-1 H-box are connected by a Hadamard edge. `from_hypergraph_form` fused the H-box into the spider without looking at the edge type; it now turns the H-box into a Z-spider instead. In `zh_simp` this also happened for an X-spider with a regular edge to an arity-1 H-box.
+- `zh_simp` no longer runs forever when a pi state is absorbed by an H-box. `copy_simp` updated the scalar in this case but did not remove the state.
 
 ## [0.10.9] - 2026-12-02
 

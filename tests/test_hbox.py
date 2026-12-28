@@ -834,6 +834,44 @@ class TestHboxIdentitySimp(unittest.TestCase):
         self.assertIn(h, g_copy.vertices())
         self.assertTrue(compare_tensors(g, g_copy, preserve_scalar=True))
 
+    def test_zh_simp_arity_1_hbox_on_x_spider_preserves_tensor(self):
+        """The X-spider is first turned into a Z-spider with Hadamard edges,
+        so the H-box can't be fused into it afterwards."""
+        from pyzx.hsimplify import zh_simp
+        g = Graph()
+        v0 = g.add_vertex(VertexType.BOUNDARY, 0, 0)
+        x = g.add_vertex(VertexType.X, 0, 1)
+        v1 = g.add_vertex(VertexType.BOUNDARY, 0, 2)
+        h = g.add_vertex(VertexType.H_BOX, 1, 1, phase=Fraction(1, 2))
+        g.add_edge((v0, x))
+        g.add_edge((x, v1))
+        g.add_edge((x, h))
+        g.set_inputs((v0,))
+        g.set_outputs((v1,))
+
+        g_copy = g.clone()
+        zh_simp(g_copy)
+        self.assertTrue(compare_tensors(g, g_copy, preserve_scalar=True))
+
+    def test_zh_simp_absorbs_pi_into_hbox(self):
+        """A Z(pi) state on a Hadamard edge is absorbed by a standard H-box.
+        This used to leave the state in place, so that zh_simp never finished."""
+        from pyzx.hsimplify import zh_simp
+        for leaf in (VertexType.Z, VertexType.H_BOX):
+            with self.subTest(leaf=leaf):
+                g = Graph()
+                b = [g.add_vertex(VertexType.BOUNDARY, i, 0) for i in range(3)]
+                s = g.add_vertex(VertexType.Z, 0, 1)
+                h = g.add_vertex(leaf, 1, 1, phase=1)
+                k = g.add_vertex(VertexType.H_BOX, 0, 2, phase=1)
+                g.add_edges([(b[0], s), (s, k), (k, b[1]), (k, b[2])])
+                g.add_edge((s, h), EdgeType.HADAMARD)
+                g.set_inputs(tuple(b))
+
+                g_copy = g.clone()
+                zh_simp(g_copy)
+                self.assertTrue(compare_tensors(g, g_copy, preserve_scalar=True))
+
     def test_from_hypergraph_form_preserves_complex_label_arity_1(self):
         from pyzx.hsimplify import from_hypergraph_form
         g = Graph()
