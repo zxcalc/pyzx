@@ -153,6 +153,7 @@ def unsafe_copy(
 
     if copy_type == VertexType.BOUNDARY:
         g.scalar.add_power(1)
+        g.remove_vertex(v)  # the H-box just loses this leg
         return True
 
     rem.append(w)
