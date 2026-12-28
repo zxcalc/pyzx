@@ -106,7 +106,8 @@ def to_hypergraph_form(g: BaseGraph[VT, ET]) -> None:
 def from_hypergraph_form(g: BaseGraph[VT, ET]) -> None:
     """Convert a graph with hboxes and no interior Hadamard edges back to 'ZX-friendly'
     form. All arity-2 hboxes with phase pi are turned into Hadamard edges and all
-    arity-1 hboxes connected to Z-spiders are fused in. Note that more general hboxes
+    arity-1 hboxes connected to Z-spiders are fused in, or turned into Z-spiders if
+    they are connected by a Hadamard edge. Note that more general hboxes
     are not changed, so this does *not* give a ZX graph in general."""
     types = g.types()
     phases = g.phases()
@@ -115,8 +116,13 @@ def from_hypergraph_form(g: BaseGraph[VT, ET]) -> None:
         if g.vertex_degree(h) == 1 and not hbox_has_complex_label(g, h):
             n = next(iter(g.neighbors(h)))
             if types[n] == VertexType.Z:
-                g.set_phase(n, phases[n] + phases[h])
-                g.remove_vertex(h)
+                if g.edge_type(g.edge(h, n)) == EdgeType.SIMPLE:
+                    g.set_phase(n, phases[n] + phases[h])
+                    g.remove_vertex(h)
+                else:
+                    # An arity-1 H-box is an arity-1 Z-spider with the same phase,
+                    # which doesn't fuse through a Hadamard edge.
+                    g.set_type(h, VertexType.Z)
     hadamard_simp(g,quiet=True)
 
 

@@ -834,6 +834,25 @@ class TestHboxIdentitySimp(unittest.TestCase):
         self.assertIn(h, g_copy.vertices())
         self.assertTrue(compare_tensors(g, g_copy, preserve_scalar=True))
 
+    def test_zh_simp_arity_1_hbox_on_x_spider_preserves_tensor(self):
+        """The X-spider is first turned into a Z-spider with Hadamard edges,
+        so the H-box can't be fused into it afterwards."""
+        from pyzx.hsimplify import zh_simp
+        g = Graph()
+        v0 = g.add_vertex(VertexType.BOUNDARY, 0, 0)
+        x = g.add_vertex(VertexType.X, 0, 1)
+        v1 = g.add_vertex(VertexType.BOUNDARY, 0, 2)
+        h = g.add_vertex(VertexType.H_BOX, 1, 1, phase=Fraction(1, 2))
+        g.add_edge((v0, x))
+        g.add_edge((x, v1))
+        g.add_edge((x, h))
+        g.set_inputs((v0,))
+        g.set_outputs((v1,))
+
+        g_copy = g.clone()
+        zh_simp(g_copy)
+        self.assertTrue(compare_tensors(g, g_copy, preserve_scalar=True))
+
     def test_from_hypergraph_form_preserves_complex_label_arity_1(self):
         from pyzx.hsimplify import from_hypergraph_form
         g = Graph()

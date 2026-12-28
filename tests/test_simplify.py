@@ -473,6 +473,25 @@ class TestSimplify(unittest.TestCase):
         self.assertTrue(g.phase(v1) == 1)
         self.assertTrue(compare_tensors(t, g.to_tensor()))
 
+    def test_full_reduce_with_arity_one_h_box_on_hadamard_edge(self):
+        """Test that an arity 1 H-box connected to a Z spider by a Hadamard edge
+        is not fused into that spider as if the edge were a regular one."""
+        for phase in (Fraction(0), Fraction(1, 4), Fraction(1, 2), Fraction(1)):
+            with self.subTest(phase=phase):
+                g = Graph()
+                v0 = g.add_vertex(VertexType.BOUNDARY, 0, 0)
+                v1 = g.add_vertex(VertexType.Z, 0, 1)
+                v2 = g.add_vertex(VertexType.BOUNDARY, 0, 2)
+                h = g.add_vertex(VertexType.H_BOX, 1, 1, phase=phase)
+                g.add_edge((v0, v1))
+                g.add_edge((v1, v2))
+                g.add_edge((h, v1), EdgeType.HADAMARD)
+
+                g.auto_detect_io()
+                t = g.to_tensor()
+                full_reduce(g)
+                self.assertTrue(compare_tensors(t, g.to_tensor(), preserve_scalar=True))
+
     def test_full_reduce_with_arity_two_h_box(self):
         """Test that calls to :func:`full_reduce` treats arity 2 H-boxes as Hadamard edges.
         Regression test for #497."""
