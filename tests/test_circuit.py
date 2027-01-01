@@ -31,7 +31,7 @@ from pyzx.generate import cliffordT, cliffords
 from pyzx.simplify import clifford_simp
 from pyzx.extract import extract_circuit
 from pyzx.circuit import Circuit, PauliExponential, PhaseGadget
-from pyzx.circuit.gates import ParityPhase, FSim, U2, U3, CU3, CU, CSX, RZZ, CNOT, ZPhase, XCX, CX
+from pyzx.circuit.gates import ParityPhase, FSim, U2, U3, CU3, CU, CSX, RZZ, CNOT, ZPhase, XCX, CX, SX, Y
 from pyzx.utils import VertexType, EdgeType
 from fractions import Fraction
 
@@ -100,6 +100,15 @@ class TestCircuit(unittest.TestCase):
             for c2 in [Circuit.from_qc(c.to_qc()), Circuit.from_quipper(c.to_quipper())]:
                 with self.subTest(qubits=qubits):
                     self.assertTrue(compare_tensors(c.to_matrix(), c2.to_matrix(), preserve_scalar=False))
+
+    def test_y_and_sx_to_qc_and_quipper_and_back(self):
+        for gate in [Y(0), SX(0), SX(0, adjoint=True)]:
+            c = Circuit(1)
+            c.add_gate(gate)
+            for fmt, c2 in [("qc", Circuit.from_qc(c.to_qc())), ("quipper", Circuit.from_quipper(c.to_quipper()))]:
+                with self.subTest(gate=str(gate), fmt=fmt):
+                    self.assertTrue(compare_tensors(c.to_matrix(), c2.to_matrix(), preserve_scalar=False))
+
     def test_qsim_single_qubit_gates(self):
         from pyzx.circuit.qsimparser import parse_qsim
         h = (1 + 1j) / 2

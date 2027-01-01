@@ -517,6 +517,9 @@ class SX(XPhase):
         super().__init__(target, Fraction(1,2)*(-1 if adjoint else 1))
         self.adjoint = adjoint
 
+    def to_quipper(self) -> str:
+        return XPhase(self.target, self.phase).to_quipper()
+
 class CSX(Gate):
     name = 'CSX'
     qasm_name = 'csx'

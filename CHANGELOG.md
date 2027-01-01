@@ -19,6 +19,8 @@ Hence, occasionally changes will be backwards incompatible (although they will a
 - `Circuit.to_qc` and `Circuit.to_quipper` now export `CSWAP` as its basic-gate decomposition. It used to inherit the names of its base class `CCZ` and was written out as a doubly controlled Z. (by @0xrichardlu)
 - `parse_qsim` now reads `hz_1_2` as the square root of W = (X + Y)/sqrt(2), as qsim defines it, instead of a rotation about (X - Y)/sqrt(2), and raises a `TypeError` for gates it does not support instead of silently dropping them. (by @0xrichardlu)
 - `pi_commute` now keeps the diagram equal instead of only proportional. Pushing a pi out of a spider with phase `alpha` negates `alpha`, which multiplies the diagram by `e^(-i*pi*alpha)`; the rule now multiplies the scalar by `e^(i*pi*alpha)` to make up for it. For a neighbour that can't absorb the pi, the spider it inserts on the edge now has phase pi; it had phase 0, so the result wasn't even proportional to the input.
+- `Circuit.from_qc` now reads the `Y` gate, which `Circuit.to_qc` writes. (by @rasidi3112)
+- `Circuit.to_quipper` now exports `SX` as a rotation about X. It was written as `QGate["XPhase"]`, which `Circuit.from_quipper` rejects. (by @rasidi3112)
 
 ## [0.10.9] - 2026-12-02
 
